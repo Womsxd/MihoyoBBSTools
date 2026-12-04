@@ -223,6 +223,15 @@ class ZZZ(GameCheckin):
         self.sign_api = setting.zzz_game_sign_url
         self.init()
 
+class Planet(GameCheckin):
+    def __init__(self):
+        super().__init__("nap_cn", "planet", "星布谷地", setting.planet_act_id, "探险家")
+        self.headers["Origin"] = "https://act.mihoyo.com"
+        self.headers['X-Rpc-Signgame'] = 'hyg'
+        self.rewards_api = setting.planet_game_checkin_rewards
+        self.is_sign_api = setting.planet_game_is_signurl
+        self.sign_api = setting.planet_game_sign_url
+        self.init()
 
 def checkin_game(game_name, game_module, game_print_name=""):
     game_config = config.config["games"]["cn"][game_name]

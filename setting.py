@@ -38,6 +38,7 @@ game_id2name = {
     "hkrpg_cn": "崩坏：星穹铁道",
     "nap_cn": "绝区零",
     "abc_cn": "崩坏：因缘精灵",
+    "hyg_cn": "星布谷地",
 }
 
 game_id2config = {
@@ -48,6 +49,7 @@ game_id2config = {
     "hkrpg_cn": "honkaisr",
     "nap_cn": "zzz",
     "abc_cn": "hna",
+    "hyg_cn": "planet",
 }
 
 # 游戏签到的请求头
@@ -92,9 +94,10 @@ bbs_captcha_verify = f"{bbs_api}/misc/api/verifyVerification"
 
 # 通用游戏签到API和设置
 cn_game_lang = "zh-cn"
-cn_game_checkin_rewards = f"{web_api}/event/luna/home?lang={cn_game_lang}"
-cn_game_is_signurl = f"{web_api}/event/luna/info?lang={cn_game_lang}"
-cn_game_sign_url = f"{web_api}/event/luna/sign"
+cn_game_base = f"{web_api}/event/luna"
+cn_game_checkin_rewards = f"{cn_game_base}/home?lang={cn_game_lang}"
+cn_game_is_signurl = f"{cn_game_base}/info?lang={cn_game_lang}"
+cn_game_sign_url = f"{cn_game_base}/sign"
 
 hk4e_api_base_url = 'https://hk4e-api.mihoyo.com'
 # 获取hk4e token对应的账号信息
@@ -131,6 +134,11 @@ zzz_game_is_signurl = f"{zzz_web_api}/event/luna/zzz/info?lang={cn_game_lang}"
 zzz_game_sign_url = f"{zzz_web_api}/event/luna/zzz/sign"
 zzz_act_id = "e202406242138391"
 
+planet_game_checkin_rewards = f"{cn_game_base}/hyg/home?lang={cn_game_lang}"
+planet_game_is_signurl = f"{cn_game_base}/hyg/info?lang={cn_game_lang}"
+planet_game_sign_url = f"{cn_game_base}/hyg/sign"
+planet_act_id = "e202611241658231"
+
 # 云原神相关api
 cloud_genshin_api = "https://api-cloudgame.mihoyo.com"
 cloud_genshin_sgin = f"{cloud_genshin_api}/hk4e_cg_cn/wallet/wallet/get"
@@ -146,6 +154,7 @@ os_honkai_sr_act_id = "e202303301540311"
 os_honkai3rd_act_id = "e202110291205111"
 os_tearsofthemis_act_id = "e202202281857121"
 os_zzz_act_id = "e202406031448091"
+os_planet_act_id = "e202611201450041"
 
 # 国际服云原神
 cloud_genshin_api_os = "https://sg-cg-api.hoyoverse.com"

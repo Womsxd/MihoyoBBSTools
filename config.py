@@ -11,12 +11,12 @@ serverless = False
 update_config_need = False
 
 config = {
-    'enable': True, 'version': 15, "push": "",
+    'enable': True, 'version': 16, "push": "",
     'account': {'cookie': '', 'stuid': '', 'stoken': '', 'mid': ''},
     'device': {'name': 'Xiaomi MI 6', 'model': 'Mi 6', 'id': '', 'fp': ''},
     'mihoyobbs': {
         'enable': True, 'checkin': True, 'checkin_list': [5, 2],
-        'read': True, 'like': True, 'cancel_like': True, 'share': True
+        'read': False, 'like': False, 'cancel_like': False, 'share': False
     },
     'games': {
         'cn': {
@@ -29,7 +29,8 @@ config = {
             'honkai3rd': {'checkin': False, 'black_list': []},
             'tears_of_themis': {'checkin': False, 'black_list': []},
             'honkai_sr': {'checkin': False, 'black_list': []},
-            'zzz': {'checkin': False, 'black_list': []}
+            'zzz': {'checkin': False, 'black_list': []},
+            'planet': {'checkin': False, 'black_list': []}
         },
         'os': {
             'enable': False, 'cookie': '', 'lang': 'zh-cn',
@@ -37,7 +38,8 @@ config = {
             'honkai3rd': {'checkin': False, 'black_list': []},
             'tears_of_themis': {'checkin': False, 'black_list': []},
             'honkai_sr': {'checkin': False, 'black_list': []},
-            'zzz': {'checkin': False, 'black_list': []}
+            'zzz': {'checkin': False, 'black_list': []},
+            'planet': {'checkin': False, 'black_list': []}
         }
     },
     'cloud_games': {
@@ -72,34 +74,6 @@ def copy_config():
     return deepcopy(config_raw)
 
 
-def config_v11_update(data: dict):
-    global update_config_need
-    update_config_need = True
-    data['version'] = 13
-    new_config = {}
-    for key in data:
-        if key == "account":
-            new_config["push"] = ""
-        if key == "cloud_games":
-            new_config['cloud_games'] = deepcopy(config_raw['cloud_games'])
-            continue
-        new_config[key] = deepcopy(data[key])
-    new_config['cloud_games']['cn']['enable'] = data['cloud_games']['genshin']['enable']
-    new_config['cloud_games']['cn']['genshin']['enable'] = data['cloud_games']['genshin']['enable']
-    new_config['cloud_games']['cn']['genshin']['token'] = data['cloud_games']['genshin']['token']
-    log.info("config 已升级到：13")
-    return new_config
-
-
-def config_v12_update(data: dict):
-    global update_config_need
-    update_config_need = True
-    data['version'] = 13
-    data['cloud_games']['cn']['zzz'] = {'enable': False, 'token': ""}
-    log.info("config 已升级到: 13")
-    return data
-
-
 def config_v13_update(data: dict):
     global update_config_need
     update_config_need = True
@@ -123,6 +97,17 @@ def update_v14_update(data: dict):
     return new_config
 
 
+def update_v15_update(data: dict):
+    global  update_config_need
+    update_config_need = True
+    new_config = deepcopy(data)
+    new_config['version'] = 16
+    new_config['games']['cn']['planet'] = {'checkin': False, 'black_list': []}
+    new_config['games']['os']['planet'] = {'checkin': False, 'black_list': []}
+    log.info("config 已升级到：16")
+    return new_config
+
+
 def load_config(p_path=None):
     global config
     if not p_path:
@@ -130,14 +115,12 @@ def load_config(p_path=None):
     with open(p_path, "r", encoding='utf-8') as f:
         data = yaml.load(f, Loader=yaml.FullLoader)
     if data['version'] != config_raw['version']:
-        if data['version'] == 11:
-            data = config_v11_update(data)
-        if data['version'] == 12:
-            data = config_v12_update(data)
         if data['version'] == 13:
             data = config_v13_update(data)
         if data['version'] == 14:
             data = update_v14_update(data)
+        if data['version'] == 15:
+            data = update_v15_update(data)
         save_config(p_config=data)
     # 去除cookie最末尾的空格
     data["account"]["cookie"] = str(data["account"]["cookie"]).rstrip(' ')
