@@ -225,7 +225,7 @@ class ZZZ(GameCheckin):
 
 class Planet(GameCheckin):
     def __init__(self):
-        super().__init__("nap_cn", "planet", "星布谷地", setting.planet_act_id, "探险家")
+        super().__init__("nap_cn", "planet", "星布谷地", setting.planet_act_id, "种星人")
         self.headers["Origin"] = "https://act.mihoyo.com"
         self.headers['X-Rpc-Signgame'] = 'hyg'
         self.rewards_api = setting.planet_game_checkin_rewards
@@ -250,7 +250,8 @@ def run_task():
         ("未定事件簿", "tears_of_themis", TearsOfThemis),
         ("原神", "genshin", Genshin),
         ("崩坏：星穹铁道", "honkai_sr", Honkaisr),
-        ("绝区零", "zzz", ZZZ)
+        ("绝区零", "zzz", ZZZ),
+        ("星布谷地", "planet", Planet)
     ]
     for game_print_name, game_name, game_module in games:
         checkin_game(game_name, game_module, game_print_name)
