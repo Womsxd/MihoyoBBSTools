@@ -44,6 +44,7 @@ from .schemas import (
     CredentialValidationOut,
     LoginIn,
     LoginOut,
+    NotificationEventOut,
     NotificationSettingsIn,
     NotificationSettingsOut,
     NotificationTestIn,
@@ -394,6 +395,31 @@ def create_app(
             raise HTTPException(status_code=404, detail="二维码不存在")
         buf = io.BytesIO(); segno.make(row["qr_url"]).save(buf, kind="png", scale=6, border=2)
         return Response(content=buf.getvalue(), media_type="image/png")
+
+    @app.get("/api/admin/notification-events", response_model=list[NotificationEventOut])
+    def api_list_notification_events(
+        limit: int = 50,
+        conn: sqlite3.Connection = Depends(get_db),
+        actor: str = Depends(require_admin),
+    ) -> list[NotificationEventOut]:
+        rows = conn.execute(
+            """
+            SELECT e.*, COALESCE(a.display_name, '系统/未知账号') AS account_display_name
+            FROM notification_events e
+            LEFT JOIN accounts a ON a.id = e.account_id
+            ORDER BY e.id DESC
+            LIMIT ?
+            """,
+            (max(1, min(limit, 200)),),
+        ).fetchall()
+        return [
+            NotificationEventOut(
+                id=row["id"], account_id=row["account_id"], account_display_name=row["account_display_name"],
+                event_type=row["event_type"], recipient=row["recipient"], status=row["status"],
+                error_message_safe=row["error_message_safe"], created_at=row["created_at"],
+            )
+            for row in rows
+        ]
 
     @app.get("/api/admin/users", response_model=list[WebUserOut])
     def api_list_web_users(

@@ -207,6 +207,17 @@ class QrLoginStatusOut(BaseModel):
     uid: str = ""
 
 
+class NotificationEventOut(BaseModel):
+    id: int
+    account_id: int | None
+    account_display_name: str
+    event_type: str
+    recipient: str
+    status: str
+    error_message_safe: str | None
+    created_at: str
+
+
 class NotificationTestIn(BaseModel):
     recipient: EmailStr
 

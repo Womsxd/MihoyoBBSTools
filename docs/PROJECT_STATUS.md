@@ -36,7 +36,7 @@
 
 时间：2026-12-05，本机 Windows 工作区。
 
-- `uv run pytest`：27 passed。
+- `uv run pytest`：28 passed。
 - `uv run python -m compileall -q mhy_web`：通过。
 - `node --check mhy_web/static/app.js`：通过。
 - `uv run python scripts/check_secrets.py`：通过。
@@ -53,7 +53,7 @@
 ## 未完成/风险
 
 - legacy 临时 YAML 在执行期间仍有明文短时间落盘，详见 [SECURITY](../SECURITY.md)。
-- SMTP 尚未连接真实邮件服务验证。
+- SMTP 真实测试邮件和 failure 事件通知已验证发送成功；管理员每日摘要机制尚未实现。
 - `docs/GOVERNANCE_COVERAGE.json` 仍是未完成的机器审核骨架，不应解释为治理覆盖已完成。
 
 ## 下一步

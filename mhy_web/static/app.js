@@ -75,7 +75,7 @@ async function loadCurrentView() {
   const tasks = [];
   if (hasSigninUi()) tasks.push(loadAccounts());
   if (hasAdminUi() && isAdminPage && currentRole === 'admin') {
-    tasks.push(loadNotificationSettings(), loadUsers());
+    tasks.push(loadNotificationSettings(), loadUsers(), loadNotificationEvents());
   }
   await Promise.all(tasks);
 }
@@ -336,6 +336,20 @@ async function loadNotificationSettings() {
 }
 
 
+async function loadNotificationEvents() {
+  const rows = await api('/api/admin/notification-events');
+  const tbody = $('notificationEventRows');
+  if (!rows.length) { tbody.innerHTML = '<tr><td colspan="6">暂无通知记录。</td></tr>'; return; }
+  tbody.innerHTML = rows.map((row) => `<tr>
+    <td><small>${escapeHtml(row.created_at)}</small></td>
+    <td>${escapeHtml(row.account_display_name)}</td>
+    <td>${escapeHtml(row.event_type)}</td>
+    <td>${escapeHtml(row.recipient)}</td>
+    <td><span class="badge ${row.status === 'sent' ? 'ok' : row.status === 'failed' ? 'err' : 'off'}">${escapeHtml(row.status)}</span></td>
+    <td><small>${escapeHtml(row.error_message_safe || '')}</small></td>
+  </tr>`).join('');
+}
+
 function renderUsers(users) {
   const tbody = $('userRows');
   if (!users.length) {
@@ -518,12 +532,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (error) { toast(error.message, 'error'); }
   });
 
-  if ($('sendTestEmail')) $('sendTestEmail').addEventListener('click', async () => {
+  if ($('refreshNotificationEvents')) $('refreshNotificationEvents').addEventListener('click', loadNotificationEvents);
+
+if ($('sendTestEmail')) $('sendTestEmail').addEventListener('click', async () => {
     const recipient = $('testRecipient').value.trim();
     if (!recipient) { toast('请先填写测试收件人', 'error'); return; }
     try {
       await api('/api/settings/notifications/test', {method: 'POST', body: JSON.stringify({recipient})});
       toast('测试邮件已发送', 'success');
+      await loadNotificationEvents();
     } catch (error) { toast(error.message, 'error'); }
   });
 

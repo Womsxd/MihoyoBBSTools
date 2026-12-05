@@ -317,3 +317,12 @@ def test_patch_credentials_requires_explicit_confirmation(client: TestClient, tm
     assert after[0] == before[0]
     assert after[1].startswith("enc:v1:")
     assert "os-secret" not in confirmed.text
+
+
+def test_notification_events_are_admin_only(client: TestClient):
+    admin_csrf = login(client)
+    assert client.get("/api/admin/notification-events").status_code == 200
+    create_user(client, admin_csrf)
+    logout(client, admin_csrf)
+    login(client, "friend", "user-password-1")
+    assert client.get("/api/admin/notification-events").status_code == 403
