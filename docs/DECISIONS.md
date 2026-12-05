@@ -69,3 +69,12 @@
 - 批准证据：用户明确要求“把账号体系分两层。一层管理员。一层用户”，并要求 SMTP 与管理员通知只有管理员可见和设置。
 - 决策：Web 登录账号存 SQLite，密码使用 PBKDF2-HMAC-SHA256 哈希；角色只有 `admin` 和 `user`。`admin` 可访问 `/admin`、SMTP/管理员通知和登录用户管理；`user` 只能使用签到账号功能。环境变量中的管理员凭据只用于无管理员时 bootstrap。
 - 边界：这不是多租户隔离；所有登录用户仍能看到社群签到账号列表。
+
+
+## D-0010：扫码默认使用 App-BBS 产品身份
+
+- 日期：2026-12-05
+- 状态：已采用，基于真实账号对照验证
+- 证据：HYPContainer App 通道签发的 SToken 可通过 passport exchange 和 `getActionTicketBySToken`，但 BBS 社区签到稳定 `-100`；改用 `bll8iq97cem8` / client_type `2` / `bbs_cn` 的 App-BBS 扫码通道后，单接口返回 `retcode=0`，完整手动签到 `success`。
+- 决策：API 和 UI 默认扫码通道为 `app_bbs`；UI 不再展示已知只能覆盖游戏签到、不能覆盖社区签到的 HYPContainer 通道。旧 `app` flow 仅为兼容已存在会话保留。
+- 影响：扫码登录能力以真实签到成功为准，不把“扫码 confirmed”或“passport exchange 成功”误报为完整可用。
