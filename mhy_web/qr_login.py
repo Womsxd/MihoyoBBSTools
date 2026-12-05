@@ -68,6 +68,7 @@ def exchange_token(stoken:str,mid:str,target:int,device_id:str,client:httpx.Clie
     body=json.dumps({'dst_token_type':target,'src_token':{'token':stoken,'token_type':1},'mid':mid},separators=(',',':'))
     timestamp=str(int(time.time()))
     nonce=''.join(random.sample(string.ascii_lowercase+string.digits,6))
+    # codeql[py/weak-sensitive-data-hashing] passport 协议固定 DS 签名算法；不是密码存储或安全完整性保护
     digest=hashlib.md5(f'salt={PASSPORT_SALT}&t={timestamp}&r={nonce}&b={body}&q='.encode(), usedforsecurity=False).hexdigest()
     req_headers={
         'accept':'application/json','content-type':'application/json','DS':f'{timestamp},{nonce},{digest}',
