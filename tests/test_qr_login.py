@@ -39,7 +39,7 @@ def test_confirmed_qr_creates_bound_account_without_secret_echo(client, monkeypa
     monkeypatch.setattr(main_module, 'create_qr', lambda flow, device: {'ok': True, 'ticket': 'tk', 'qr_url': 'https://qr.example/x'})
     monkeypatch.setattr(main_module, 'query_qr', lambda flow, device, ticket: {
         'status': 'confirmed', 'message': '', 'user_info': {'aid': '123456', 'mid': 'mid123'},
-        'cookies': {'stoken_v2': 'v2_secret', 'ltmid_v2': 'mid123', 'cookie_token_v2': 'cookie_secret'},
+        'cookies': {'stoken_v2': 'v2_secret', 'ltoken_v2': 'ltoken_secret', 'ltmid_v2': 'mid123', 'cookie_token_v2': 'cookie_secret'},
     })
     r = client.post('/api/auth/login', json={'username': 'admin', 'password': 'correct-horse'})
     csrf = r.json()['csrf_token']
@@ -52,3 +52,30 @@ def test_confirmed_qr_creates_bound_account_without_secret_echo(client, monkeypa
     accounts = client.get('/api/accounts').json()
     assert len(accounts) == 1
     assert accounts[0]['has_stoken'] is True and accounts[0]['has_cn_cookie'] is True
+
+
+def test_complete_cookies_exchanges_missing_tokens_and_needs_no_network_when_complete():
+    calls=[]
+    def handler(request):
+        calls.append(request)
+        target=json.loads(request.content.decode())['dst_token_type']
+        return httpx.Response(200, json={'retcode': 0, 'data': {'token': {'token': f'exchanged-{target}'}}})
+    import json
+    from mhy_web.qr_login import complete_cookies
+    cookies, errors = complete_cookies({'stoken_v2': 'stoken-secret'}, {'aid': '123', 'mid': 'm'}, 'device', mock_client(handler))
+    assert errors == []
+    assert cookies['ltoken_v2'] == 'exchanged-2'
+    assert cookies['cookie_token_v2'] == 'exchanged-4'
+    assert cookies['ltoken'] == 'exchanged-2'
+    assert cookies['cookie_token'] == 'exchanged-4'
+    assert len(calls) == 2
+    assert 'stoken-secret' not in str(calls[0].headers)
+
+
+def test_complete_cookies_does_not_call_network_when_tokens_exist():
+    from mhy_web.qr_login import complete_cookies
+    original={'stoken_v2':'s','ltoken_v2':'l','cookie_token_v2':'c'}
+    cookies, errors = complete_cookies(original, {'aid':'1','mid':'m'}, 'device', mock_client(lambda request: httpx.Response(500)))
+    assert errors == []
+    assert cookies['ltoken_v2'] == 'l'
+    assert cookies['cookie_token_v2'] == 'c'
