@@ -113,7 +113,6 @@ def create_app(
     def get_db() -> Iterator[sqlite3.Connection]:
         conn = connect(db_path)
         try:
-            init_db(conn)
             yield conn
             conn.commit()
         except Exception:
@@ -364,7 +363,6 @@ def create_app(
 
         result = query_qr(row["flow"], row["device_id"], row["ticket"])
         new_status = str(result["status"])
-        conn.execute("UPDATE login_sessions SET status = ?, error_message_safe = ? WHERE id = ?", (new_status, str(result.get("message") or ""), session_id))
         credential_keys = sorted(result.get("cookies", {}))
         message = str(result.get("message") or "")
         if new_status == "confirmed":
@@ -373,6 +371,7 @@ def create_app(
             credential_keys = sorted(payload.get("cookies", {}))
             if errors:
                 message = "; ".join(errors)
+        conn.execute("UPDATE login_sessions SET status = ?, error_message_safe = ? WHERE id = ?", (new_status, str(result.get("message") or ""), session_id))
         return QrLoginStatusOut(session_id=session_id, status=new_status, message=message, credential_keys=credential_keys, uid=str((result.get("user_info") or {}).get("aid", "")))
 
     @app.get("/api/auth/mihoyo/qr/{session_id}/image", include_in_schema=False)
