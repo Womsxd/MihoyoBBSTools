@@ -13,9 +13,10 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from .auth import clear_session, client_ip, establish_session, require_auth, require_csrf, verify_login
+from .auth import clear_session, client_ip, establish_session, require_admin, require_auth, require_csrf
 from .db import connect, init_db
 from .notifier import send_email, smtp_password_for_settings
+from .users import authenticate_user, create_user, ensure_bootstrap_admin, list_users, update_user
 from .repository import (
     add_audit_log,
     create_account,
@@ -42,6 +43,9 @@ from .schemas import (
     NotificationSettingsOut,
     NotificationTestIn,
     RunOut,
+    WebUserCreateIn,
+    WebUserOut,
+    WebUserPatchIn,
 )
 from .security import SecretBox
 from .settings import Settings, get_settings
@@ -72,6 +76,7 @@ def create_app(
     conn = connect(db_path)
     try:
         init_db(conn)
+        ensure_bootstrap_admin(conn, settings.admin_username, settings.admin_password)
         conn.commit()
     finally:
         conn.close()
@@ -113,12 +118,17 @@ def create_app(
     def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
 
+    @app.get("/admin", include_in_schema=False)
+    def admin_index(actor: str = Depends(require_admin)) -> FileResponse:
+        return FileResponse(STATIC_DIR / "admin.html")
+
     @app.post("/api/auth/login", response_model=LoginOut)
-    def login(payload: LoginIn, request: Request) -> LoginOut:
-        if not verify_login(settings, payload):
+    def login(payload: LoginIn, request: Request, conn: sqlite3.Connection = Depends(get_db)) -> LoginOut:
+        user = authenticate_user(conn, payload.username, payload.password)
+        if not user:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="用户名或密码错误")
-        token = establish_session(request)
-        return LoginOut(ok=True, csrf_token=token)
+        token = establish_session(request, user["username"], user["role"])
+        return LoginOut(ok=True, csrf_token=token, role=user["role"])
 
     @app.post("/api/auth/logout", response_model=LoginOut)
     def logout(
@@ -131,9 +141,10 @@ def create_app(
 
     @app.get("/api/auth/session", response_model=LoginOut)
     def session_state(request: Request) -> LoginOut:
-        if not request.session.get("authenticated"):
+        role = request.session.get("role")
+        if not request.session.get("authenticated") or role not in {"admin", "user"}:
             return LoginOut(ok=False)
-        return LoginOut(ok=True, csrf_token=request.session.get("csrf_token"))
+        return LoginOut(ok=True, csrf_token=request.session.get("csrf_token"), role=role)
 
     @app.get("/api/accounts", response_model=list[AccountOut])
     def api_list_accounts(
@@ -276,10 +287,66 @@ def create_app(
             raise HTTPException(status_code=404, detail="运行记录不存在")
         return runs[0]
 
+    @app.get("/api/admin/users", response_model=list[WebUserOut])
+    def api_list_web_users(
+        conn: sqlite3.Connection = Depends(get_db),
+        actor: str = Depends(require_admin),
+    ) -> list[WebUserOut]:
+        return list_users(conn)
+
+    @app.post("/api/admin/users", response_model=WebUserOut, status_code=status.HTTP_201_CREATED)
+    def api_create_web_user(
+        payload: WebUserCreateIn,
+        request: Request,
+        conn: sqlite3.Connection = Depends(get_db),
+        actor: str = Depends(require_admin),
+        _: None = Depends(require_csrf),
+    ) -> WebUserOut:
+        try:
+            user = create_user(conn, payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        add_audit_log(
+            conn,
+            actor=actor,
+            action="web_user.create",
+            target_type="web_user",
+            target_id=str(user.id),
+            ip=client_ip(request),
+            detail={"username": user.username, "role": user.role},
+        )
+        return user
+
+    @app.patch("/api/admin/users/{user_id}", response_model=WebUserOut)
+    def api_update_web_user(
+        user_id: int,
+        payload: WebUserPatchIn,
+        request: Request,
+        conn: sqlite3.Connection = Depends(get_db),
+        actor: str = Depends(require_admin),
+        _: None = Depends(require_csrf),
+    ) -> WebUserOut:
+        try:
+            user = update_user(conn, user_id, payload)
+        except PermissionError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not user:
+            raise HTTPException(status_code=404, detail="用户不存在")
+        add_audit_log(
+            conn,
+            actor=actor,
+            action="web_user.update",
+            target_type="web_user",
+            target_id=str(user_id),
+            ip=client_ip(request),
+            detail={"role": user.role, "enabled": user.enabled, "password_reset": bool(payload.password)},
+        )
+        return user
+
     @app.get("/api/settings/notifications", response_model=NotificationSettingsOut)
     def api_get_notification_settings(
         conn: sqlite3.Connection = Depends(get_db),
-        actor: str = Depends(require_auth),
+        actor: str = Depends(require_admin),
     ) -> NotificationSettingsOut:
         return notification_settings_to_out(get_notification_settings_row(conn))
 
@@ -287,7 +354,7 @@ def create_app(
     def api_update_notification_settings(
         payload: NotificationSettingsIn,
         conn: sqlite3.Connection = Depends(get_db),
-        actor: str = Depends(require_auth),
+        actor: str = Depends(require_admin),
         _: None = Depends(require_csrf),
     ) -> NotificationSettingsOut:
         update_notification_settings(conn, box, payload, settings.smtp_password)
@@ -297,7 +364,7 @@ def create_app(
     def api_test_notification(
         payload: NotificationTestIn,
         conn: sqlite3.Connection = Depends(get_db),
-        actor: str = Depends(require_auth),
+        actor: str = Depends(require_admin),
         _: None = Depends(require_csrf),
     ) -> dict[str, str]:
         row = get_notification_settings_row(conn)

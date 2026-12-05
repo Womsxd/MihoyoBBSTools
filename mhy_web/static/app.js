@@ -1,5 +1,9 @@
 let csrfToken = '';
 let accounts = [];
+let currentRole = null;
+const isAdminPage = window.location.pathname === '/admin';
+const hasSigninUi = () => Boolean($('signinView'));
+const hasAdminUi = () => Boolean($('adminView'));
 
 const $ = (id) => document.getElementById(id);
 
@@ -39,12 +43,41 @@ function showLogin() {
   $('loginPanel').classList.remove('hidden');
   $('appPanel').classList.add('hidden');
   $('logoutBtn').classList.add('hidden');
+  $('mainNav').classList.add('hidden');
+  $('sessionBadge').classList.add('hidden');
 }
 
 function showApp() {
   $('loginPanel').classList.add('hidden');
   $('appPanel').classList.remove('hidden');
   $('logoutBtn').classList.remove('hidden');
+  $('mainNav').classList.remove('hidden');
+}
+
+function applyRole(role) {
+  currentRole = role;
+  const isAdmin = role === 'admin';
+  if (isAdminPage && !isAdmin) {
+    toast('管理员设置仅管理员可见', 'error');
+    window.location.replace('/');
+    return;
+  }
+  $('navAdmin').classList.toggle('hidden', !isAdmin);
+  $('navSignin').classList.toggle('active', !isAdminPage);
+  $('navAdmin').classList.toggle('active', isAdminPage);
+  $('sessionBadge').textContent = isAdmin ? '管理员' : '用户';
+  $('sessionBadge').className = `badge ${isAdmin ? 'warn' : 'off'}`;
+  if (hasAdminUi()) $('adminView').classList.toggle('hidden', !(isAdminPage && isAdmin));
+  if (hasSigninUi()) $('signinView').classList.remove('hidden');
+}
+
+async function loadCurrentView() {
+  const tasks = [];
+  if (hasSigninUi()) tasks.push(loadAccounts());
+  if (hasAdminUi() && isAdminPage && currentRole === 'admin') {
+    tasks.push(loadNotificationSettings(), loadUsers());
+  }
+  await Promise.all(tasks);
 }
 
 async function checkSession() {
@@ -52,7 +85,8 @@ async function checkSession() {
   if (data.ok) {
     csrfToken = data.csrf_token;
     showApp();
-    await Promise.all([loadAccounts(), loadNotificationSettings()]);
+    applyRole(data.role);
+    await loadCurrentView();
   } else {
     showLogin();
   }
@@ -261,6 +295,58 @@ async function loadNotificationSettings() {
   $('rateLimitMinutes').value = data.rate_limit_minutes || 360;
 }
 
+
+function renderUsers(users) {
+  const tbody = $('userRows');
+  if (!users.length) {
+    tbody.innerHTML = '<tr><td colspan="5">还没有登录用户。</td></tr>';
+    return;
+  }
+  tbody.innerHTML = users.map((user) => `
+    <tr>
+      <td><strong>${escapeHtml(user.username)}</strong></td>
+      <td><span class="badge ${user.role === 'admin' ? 'warn' : 'off'}">${user.role === 'admin' ? '管理员' : '用户'}</span></td>
+      <td><span class="badge ${user.enabled ? 'ok' : 'err'}">${user.enabled ? '启用' : '停用'}</span></td>
+      <td><small>${escapeHtml(user.last_login_at || '从未登录')}</small></td>
+      <td>
+        <button class="small secondary" onclick="toggleUser(${user.id}, ${user.enabled ? 'false' : 'true'})">${user.enabled ? '停用' : '启用'}</button>
+        <button class="small secondary" onclick="setUserRole(${user.id}, '${user.role === 'admin' ? 'user' : 'admin'}')">${user.role === 'admin' ? '降为用户' : '设为管理员'}</button>
+        <button class="small secondary" onclick="resetUserPassword(${user.id})">重置密码</button>
+      </td>
+    </tr>`).join('');
+}
+
+async function loadUsers() {
+  const users = await api('/api/admin/users');
+  renderUsers(users);
+}
+
+window.toggleUser = async function toggleUser(id, enabled) {
+  try {
+    await api(`/api/admin/users/${id}`, {method: 'PATCH', body: JSON.stringify({enabled})});
+    toast(enabled ? '用户已启用' : '用户已停用', 'success');
+    await loadUsers();
+  } catch (error) { toast(error.message, 'error'); }
+};
+
+window.setUserRole = async function setUserRole(id, role) {
+  try {
+    await api(`/api/admin/users/${id}`, {method: 'PATCH', body: JSON.stringify({role})});
+    toast('用户角色已更新', 'success');
+    await loadUsers();
+  } catch (error) { toast(error.message, 'error'); }
+};
+
+window.resetUserPassword = async function resetUserPassword(id) {
+  const password = prompt('输入新密码（至少 8 位）。输入内容只会提交到服务端，不会回显。');
+  if (!password) return;
+  try {
+    await api(`/api/admin/users/${id}`, {method: 'PATCH', body: JSON.stringify({password})});
+    toast('密码已重置', 'success');
+    await loadUsers();
+  } catch (error) { toast(error.message, 'error'); }
+};
+
 document.addEventListener('DOMContentLoaded', async () => {
   $('loginForm').addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -271,7 +357,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
       csrfToken = data.csrf_token;
       showApp();
-      await Promise.all([loadAccounts(), loadNotificationSettings()]);
+      applyRole(data.role);
+      await loadCurrentView();
     } catch (error) { toast(error.message, 'error'); }
   });
 
@@ -281,10 +368,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     showLogin();
   });
 
-  $('refreshBtn').addEventListener('click', loadAccounts);
-  $('resetAccountForm').addEventListener('click', resetAccountForm);
+  if ($('refreshBtn')) $('refreshBtn').addEventListener('click', loadAccounts);
+  if ($('resetAccountForm')) $('resetAccountForm').addEventListener('click', resetAccountForm);
 
-  $('accountForm').addEventListener('submit', async (event) => {
+  if ($('accountForm')) $('accountForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const id = $('accountId').value;
     const payload = {
@@ -314,7 +401,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (error) { toast(error.message, 'error'); }
   });
 
-  $('notificationForm').addEventListener('submit', async (event) => {
+  if ($('userForm')) $('userForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    try {
+      await api('/api/admin/users', {
+        method: 'POST',
+        body: JSON.stringify({
+          username: $('newUsername').value.trim(),
+          password: $('newUserPassword').value,
+          role: $('newUserRole').value,
+        }),
+      });
+      $('userForm').reset();
+      toast('登录用户已创建', 'success');
+      await loadUsers();
+    } catch (error) { toast(error.message, 'error'); }
+  });
+
+  if ($('notificationForm')) $('notificationForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const payload = {
       smtp_host: valueOrUndefined('smtpHost'),
@@ -340,7 +444,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (error) { toast(error.message, 'error'); }
   });
 
-  $('sendTestEmail').addEventListener('click', async () => {
+  if ($('sendTestEmail')) $('sendTestEmail').addEventListener('click', async () => {
     const recipient = $('testRecipient').value.trim();
     if (!recipient) { toast('请先填写测试收件人', 'error'); return; }
     try {
@@ -349,6 +453,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (error) { toast(error.message, 'error'); }
   });
 
-  resetAccountForm();
+  if ($('accountForm')) resetAccountForm();
   await checkSession();
 });
