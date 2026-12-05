@@ -58,6 +58,7 @@ def init_db(conn: sqlite3.Connection) -> None:
         CREATE TABLE IF NOT EXISTS accounts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             display_name TEXT NOT NULL,
+            created_by TEXT NOT NULL DEFAULT '',
             enabled INTEGER NOT NULL DEFAULT 1,
             uid TEXT NOT NULL DEFAULT '',
             stuid TEXT NOT NULL DEFAULT '',
@@ -123,6 +124,7 @@ def init_db(conn: sqlite3.Connection) -> None:
             qr_url TEXT NOT NULL DEFAULT '',
             device_id TEXT NOT NULL DEFAULT '',
             credentials_enc_json TEXT NOT NULL DEFAULT '',
+            created_by TEXT NOT NULL DEFAULT '',
             result_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
             error_message_safe TEXT,
             created_at TEXT NOT NULL,
@@ -162,10 +164,14 @@ def init_db(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE login_sessions ADD COLUMN credentials_enc_json TEXT NOT NULL DEFAULT ''")
     if "display_name" not in login_columns:
         conn.execute("ALTER TABLE login_sessions ADD COLUMN display_name TEXT NOT NULL DEFAULT ''")
+    if "created_by" not in login_columns:
+        conn.execute("ALTER TABLE login_sessions ADD COLUMN created_by TEXT NOT NULL DEFAULT ''")
 
     account_columns = {row[1] for row in conn.execute("PRAGMA table_info(accounts)").fetchall()}
     if "cloud_token_keys" not in account_columns:
         conn.execute("ALTER TABLE accounts ADD COLUMN cloud_token_keys TEXT NOT NULL DEFAULT ''")
+    if "created_by" not in account_columns:
+        conn.execute("ALTER TABLE accounts ADD COLUMN created_by TEXT NOT NULL DEFAULT ''")
 
     now = utcnow()
     if conn.execute("SELECT id FROM notification_settings WHERE id = 1").fetchone() is None:

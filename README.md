@@ -15,11 +15,11 @@
 本 fork 正在上游 CLI 签到能力基础上增加熟人社群 Web 管理台：
 
 - 管理员/用户两层登录角色；
-- 账号列表和自定义展示名；
+- 账号列表和唯一自定义展示名，编辑非本人创建配置时会显式提示但确认后允许；
 - UI 勾选签到内容；
 - Cookie/SToken/云游戏 Token/SMTP 密码加密存储；
 - 串行手动签到执行；
-- 用户失败邮件通知；SMTP 和管理员同步通知只在独立管理员页配置；
+- 用户失败邮件通知；普通用户邮件只显示账号、结果和建议操作，管理员邮件才包含脱敏内部上下文；SMTP、管理员同步通知、通知记录和行为审计只在独立管理员页配置；
 - 扫码授权与手动凭据填写在“添加账号”中平级；扫码前可指定展示名。UI 入口 `App（推荐，含 SToken）` 特指已验证的 App-BBS 通道（内部 `flow=app_bbs`），不是旧 HYPContainer `flow=app`；编辑已有账号时凭据默认锁定，必须显式确认才会修改。
 
 > 当前仍是第一阶段 MVP。上游 YAML/CLI 用法保留，但明文 YAML 不是社区版长期目标。敏感信息加密、安全和部署边界请先阅读 [SECURITY.md](SECURITY.md)；开发和启动命令见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)；完整调研与路线见 [docs/RESEARCH.md](docs/RESEARCH.md)。

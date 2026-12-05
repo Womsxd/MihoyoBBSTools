@@ -27,6 +27,36 @@ CLOUD_TOKEN_KEYS = {
 }
 
 
+
+def canonical_display_name(display_name: str) -> str:
+    return " ".join((display_name or "").split())
+
+
+def display_name_key(display_name: str) -> str:
+    return canonical_display_name(display_name).casefold()
+
+
+def display_name_in_use(conn: sqlite3.Connection, display_name: str, *, exclude_account_id: int | None = None) -> bool:
+    wanted = display_name_key(display_name)
+    if not wanted:
+        return False
+    for row in conn.execute("SELECT id, display_name FROM accounts").fetchall():
+        if exclude_account_id is not None and int(row["id"]) == int(exclude_account_id):
+            continue
+        if display_name_key(row["display_name"]) == wanted:
+            return True
+    return False
+
+
+def validate_display_name_available(conn: sqlite3.Connection, display_name: str, *, exclude_account_id: int | None = None) -> str:
+    canonical = canonical_display_name(display_name)
+    if not canonical:
+        raise ValueError("账号展示名不能为空或仅包含空白字符")
+    if display_name_in_use(conn, canonical, exclude_account_id=exclude_account_id):
+        raise ValueError("账号展示名已存在，请使用不同的展示名")
+    return canonical
+
+
 def _json_loads(value: str | None, default: Any) -> Any:
     if not value:
         return default
@@ -56,6 +86,7 @@ def account_to_out(box: SecretBox, row: sqlite3.Row) -> AccountOut:
     return AccountOut(
         id=row["id"],
         display_name=row["display_name"],
+        created_by=row["created_by"] if "created_by" in row.keys() else "",
         enabled=bool(row["enabled"]),
         uid_masked=mask_identifier(row["uid"]),
         stuid_masked=mask_identifier(row["stuid"]),
@@ -102,7 +133,8 @@ def _extract_cloud_tokens(credentials: CredentialsIn) -> dict[str, str]:
     return tokens
 
 
-def create_account(conn: sqlite3.Connection, box: SecretBox, payload: AccountCreateIn) -> int:
+def create_account(conn: sqlite3.Connection, box: SecretBox, payload: AccountCreateIn, created_by: str = "") -> int:
+    display_name = validate_display_name_available(conn, payload.display_name)
     now = utcnow()
     credentials = payload.credentials or CredentialsIn()
     encrypted = _credential_parts(box, credentials)
@@ -111,16 +143,17 @@ def create_account(conn: sqlite3.Connection, box: SecretBox, payload: AccountCre
     cur = conn.execute(
         """
         INSERT INTO accounts(
-            display_name, enabled, uid, stuid, mid,
+            display_name, created_by, enabled, uid, stuid, mid,
             cn_cookie_enc, stoken_enc, os_cookie_enc, cloud_tokens_enc_json, cloud_token_keys,
             device_json, task_config_json,
             notify_email_enabled, notify_email, notify_on_failure,
             notify_on_captcha, notify_on_credential_expired, notify_on_success,
             created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
-            payload.display_name,
+            display_name,
+            created_by,
             int(payload.enabled),
             encrypted.get("uid", ""),
             encrypted.get("stuid", ""),
@@ -165,8 +198,9 @@ def update_account(conn: sqlite3.Connection, box: SecretBox, account_id: int, pa
         return False
 
     updates: dict[str, Any] = {}
+    if payload.display_name is not None:
+        updates["display_name"] = validate_display_name_available(conn, payload.display_name, exclude_account_id=account_id)
     simple_fields = (
-        "display_name",
         "enabled",
         "notify_email_enabled",
         "notify_on_failure",

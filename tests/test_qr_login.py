@@ -63,6 +63,11 @@ def test_confirmed_qr_creates_bound_account_without_secret_echo(client, monkeypa
     accounts = client.get('/api/accounts').json()
     assert len(accounts) == 1
     assert accounts[0]['display_name'] == '扫码测试名'
+    assert accounts[0]['created_by'] == 'admin'
+    audit = client.get('/api/admin/audit-logs')
+    assert audit.status_code == 200
+    create_rows = [row for row in audit.json() if row['action'] == 'account.create' and row['target_label'] == '扫码测试名']
+    assert create_rows and create_rows[0]['detail']['source'] == 'qr_login'
     assert accounts[0]['has_stoken'] is True and accounts[0]['has_cn_cookie'] is True
     assert accounts[0]['device']['id']
 

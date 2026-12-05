@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>管理员设置 - 米游社签到管理</title>
-  <link rel="stylesheet" href="/static/styles.css?v=notify-1">
+  <link rel="stylesheet" href="/static/styles.css?v=audit-2">
 </head>
 <body>
   <main class="shell">
@@ -76,6 +76,7 @@
               <div class="actions span-all">
                 <button type="submit">保存通知设置</button>
                 <button type="button" id="sendTestEmail" class="secondary">发送测试邮件</button>
+                <button type="button" id="sendDigestEmail" class="secondary">发送每日摘要</button>
               </div>
             </form>
           </section>
@@ -118,6 +119,15 @@
         </div>
         <section class="card">
           <div class="section-title">
+            <h2>用户行为审计</h2>
+            <div><label class="checkline"><input id="showReadAudit" type="checkbox"> 显示查询/登录</label><button type="button" id="refreshAuditLogs" class="secondary">刷新</button></div>
+          </div>
+          <p class="muted">重点展示账号和登录用户的增删改操作；查询/登录也会记录，但默认折叠。</p>
+          <div class="table-wrap"><table><thead><tr><th>时间</th><th>用户</th><th>操作</th><th>对象</th><th>IP</th><th>摘要</th></tr></thead><tbody id="auditRows"></tbody></table></div>
+        </section>
+
+        <section class="card">
+          <div class="section-title">
             <h2>通知发送记录</h2>
             <button type="button" id="refreshNotificationEvents" class="secondary">刷新</button>
           </div>
@@ -134,6 +144,6 @@
 
     <div id="toast" class="toast hidden"></div>
   </main>
-  <script src="/static/app.js?v=notify-1" defer></script>
+  <script src="/static/app.js?v=audit-2" defer></script>
 </body>
 </html>

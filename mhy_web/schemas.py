@@ -56,6 +56,7 @@ class LoginOut(BaseModel):
     ok: bool
     csrf_token: str | None = None
     role: Literal["admin", "user"] | None = None
+    username: str | None = None
 
 
 class WebUserCreateIn(BaseModel):
@@ -126,6 +127,7 @@ class AccountPatchIn(BaseModel):
 class AccountOut(BaseModel):
     id: int
     display_name: str
+    created_by: str
     enabled: bool
     uid_masked: str
     stuid_masked: str
@@ -205,6 +207,18 @@ class QrLoginStatusOut(BaseModel):
     message: str = ""
     credential_keys: list[str] = Field(default_factory=list)
     uid: str = ""
+
+
+class AuditLogOut(BaseModel):
+    id: int
+    actor: str
+    action: str
+    target_type: str
+    target_id: str
+    target_label: str
+    ip: str
+    detail: dict[str, Any]
+    created_at: str
 
 
 class NotificationEventOut(BaseModel):

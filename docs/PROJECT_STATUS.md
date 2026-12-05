@@ -2,8 +2,8 @@
 
 ## 当前阶段
 
-- 阶段：阶段 1 MVP 已合入主干；阶段 2 扫码登录核心闭环已用真实账号验证成功；下一阶段是真实 SMTP、自动调度或云游戏 Token 辅助。
-- 当前开发分支：尚未创建；新工作应从 `master` 切短期分支。
+- 阶段：阶段 1 MVP 和阶段 2 扫码登录核心闭环已合入主干；阶段 3 邮件通知、行为审计和账号归属提示正在 `feature/audit-ownership` 收尾。
+- 当前开发分支：`feature/audit-ownership`。
 - 主干分支：`master`。
 - 本文件只记录仓库/人工控制状态和带时间戳的历史验证观察；CI、远端分支保护、open PR 等外部可变事实需要现场查询。
 
@@ -36,7 +36,7 @@
 
 时间：2026-12-05，本机 Windows 工作区。
 
-- `uv run pytest`：28 passed。
+- `uv run pytest`：35 passed。
 - `uv run python -m compileall -q mhy_web`：通过。
 - `node --check mhy_web/static/app.js`：通过。
 - `uv run python scripts/check_secrets.py`：通过。
@@ -44,6 +44,8 @@
 - 真实扫码 smoke test：第一次 HYPContainer 通道 confirmed 且能换票，但 BBS 社区签到稳定 `-100`；第二次 App-BBS 通道 confirmed 后，BBS 签到单接口 `retcode=0`，账号 2 完整手动签到运行记录为 `success`。第一次通道创建的重复 smoke 账号已按用户批准从本地开发库删除。
 - UI/API 防误改验证：编辑账号需确认；编辑模式凭据默认锁定；PATCH 未带 `credentials_confirmed` 的凭据修改返回 400，显式确认后才允许加密更新。UI 文案 `App（推荐，含 SToken）` 明确对应 `flow=app_bbs`，不是旧 HYPContainer `flow=app`。浏览器 smoke 中还发现静态 JS 缓存会导致旧 UI 继续运行，已为 JS/CSS 增加版本参数。扫码授权已并入添加账号卡片并支持展示名；任务勾选已按国服/国际服/云游戏父子层级和独立网页活动展示。
 - 秘密落库检查：真实扫码后的 Cookie/SToken 均以 `enc:v1:` 保存；数据库原始字节和运行记录输出中未发现被跟踪的秘密明文。
+- 阶段 3 本地验证：failure/captcha/credential_expired/success/digest 的邮件路由、限流和文案分层由自动化测试覆盖；真实 SMTP 已发送过测试邮件、failure 事件和每日摘要。用户邮件现在只包含账号、用户可理解结果和建议操作；管理员邮件才包含模块和脱敏内部上下文。
+- 浏览器 smoke：管理员审计页可见增删改记录，当前账号对象显示为展示名；查询/登录默认折叠；非本人或创建者未知账号编辑需要二次确认，取消不会进入编辑，确认后允许编辑。
 
 远端历史观察（2026-12-05，可能随后变化，复检需现场查询）：
 
@@ -53,11 +55,10 @@
 ## 未完成/风险
 
 - legacy 临时 YAML 在执行期间仍有明文短时间落盘，详见 [SECURITY](../SECURITY.md)。
-- SMTP 真实测试邮件和 failure 事件通知已验证发送成功；管理员每日摘要机制尚未实现。
+- 每日摘要当前是滚动 24 小时摘要，在签到运行后触发且约每日最多一封，也可手动触发；固定时间调度仍属于后续自动调度阶段。
 - `docs/GOVERNANCE_COVERAGE.json` 仍是未完成的机器审核骨架，不应解释为治理覆盖已完成。
 
 ## 下一步
 
-1. 用真实 SMTP 服务验证用户失败邮件和管理员同步通知。
-2. 决定下一阶段优先做自动调度、legacy 执行上下文重构，还是云游戏 Token 辅助。
-3. 评估是否清理本地 smoke test 中第一次 HYPContainer 通道创建的重复账号；该账号只存在于本地开发数据库，不属于仓库代码。
+1. 合并阶段 3 收尾分支后，决定下一阶段优先做自动调度、legacy 执行上下文重构，还是云游戏 Token 辅助。
+2. 如需验证修正后的用户简版邮件真实投递，可在避免邮件轰炸的前提下单独发送一次样例；当前分层文案已由自动化测试覆盖。

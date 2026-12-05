@@ -117,17 +117,39 @@ def send_email(
             smtp.send_message(message)
 
 
+USER_EVENT_COPY = {
+    "failure": ("自动签到失败", "请登录签到平台查看处理结果，并按页面提示重新签到或检查账号状态。"),
+    "captcha": ("自动签到未完成：需要完成验证码", "签到过程中需要验证码确认。请登录签到平台或米游社 App 完成验证后重试。"),
+    "credential_expired": ("自动签到失败：登录状态已失效", "该账号的登录状态已失效，自动签到无法继续。请重新扫码授权，或确认后再更新凭据。"),
+    "success": ("自动签到成功", "本次自动签到已完成，无需额外操作。"),
+}
+
+
 def build_event_message(event: NotificationEvent, *, for_admin: bool = False) -> tuple[str, str]:
-    prefix = "管理员同步提醒" if for_admin else "签到提醒"
-    subject = f"{prefix}：{event.display_name} {event.event_type}"
+    title, user_action = USER_EVENT_COPY.get(event.event_type, ("签到状态需要关注", event.suggested_action))
+    nl = chr(10)
+    if not for_admin:
+        subject = f"签到提醒：{event.display_name} {title}"
+        body = (
+            f"{event.display_name} 的自动签到结果如下。" + nl + nl
+            + f"账号：{event.display_name}（{event.masked_uid or '未绑定 UID'}）" + nl
+            + f"结果：{title}" + nl + nl
+            + f"建议你：{user_action}" + nl + nl
+            + "如果你已经手动处理，可以忽略本邮件。" + nl
+            + "本邮件不包含 Cookie、SToken、Token、完整请求头或内部错误细节。"
+        )
+        return subject, body
+
+    subject = f"管理员同步提醒：{event.display_name} {event.event_type}"
     body = (
-        f"{event.display_name} 的自动签到状态需要关注。\n\n"
-        f"账号：{event.display_name}（{event.masked_uid or '未绑定 UID'}）\n"
-        f"事件类型：{event.event_type}\n"
-        f"模块：{event.module}\n"
-        f"说明：{event.message}\n\n"
-        f"建议操作：{event.suggested_action}\n\n"
-        "本邮件不包含 Cookie、SToken、Token 或完整请求头。"
+        f"{event.display_name} 的自动签到状态需要关注。" + nl + nl
+        + f"账号：{event.display_name}（{event.masked_uid or '未绑定 UID'}）" + nl
+        + f"用户可见结果：{title}" + nl
+        + f"事件类型：{event.event_type}" + nl
+        + f"模块：{event.module}" + nl
+        + f"内部说明（已脱敏）：{event.message}" + nl + nl
+        + f"建议操作：{event.suggested_action}" + nl + nl
+        + "本邮件不包含 Cookie、SToken、Token 或完整请求头。"
     )
     return subject, body
 
@@ -163,6 +185,7 @@ def route_event_notification(
     results: dict[str, str] = {}
     for recipient, for_admin in recipients:
         if _recently_sent(conn, event.account_id, event.event_type, recipient, int(settings["rate_limit_minutes"])):
+            _record_notification(conn, event.account_id, event.event_type, recipient, "rate_limited", "通知限流，未重复发送")
             results[recipient] = "rate_limited"
             continue
         subject, body = build_event_message(event, for_admin=for_admin)
@@ -197,3 +220,54 @@ def event_from_account_row(account: sqlite3.Row, *, event_type: str, module: str
         module=module,
         message=message,
     )
+
+
+def send_admin_daily_digest(
+    conn: sqlite3.Connection,
+    box: SecretBox,
+    *,
+    settings: sqlite3.Row,
+    env_smtp_password: str | None = None,
+) -> str:
+    """Send at most one admin digest per day when digest is enabled."""
+    recipient = settings["admin_notify_email"]
+    if not (settings["admin_notify_enabled"] and settings["admin_notify_digest"] and recipient):
+        return "skipped"
+    if _recently_sent(conn, None, "digest", recipient, 20 * 60):
+        return "rate_limited"
+    if not settings["smtp_host"] or not settings["smtp_from"]:
+        _record_notification(conn, None, "digest", recipient, "skipped", "SMTP 未配置")
+        return "skipped"
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+    rows = conn.execute(
+        """
+        SELECT r.status, r.error_type, r.error_message_safe, r.started_at, a.display_name
+        FROM run_records r LEFT JOIN accounts a ON a.id = r.account_id
+        WHERE r.started_at >= ? ORDER BY r.id DESC LIMIT 200
+        """,
+        (cutoff,),
+    ).fetchall()
+    counts: dict[str, int] = {}
+    failures = []
+    for row in rows:
+        counts[row["status"]] = counts.get(row["status"], 0) + 1
+        if row["status"] != "success" and len(failures) < 10:
+            failures.append(f"- {row['display_name'] or '未知账号'}：{row['status']} / {row['error_type'] or 'unknown'} / {row['error_message_safe'] or ''}")
+    summary = "，".join(f"{key}: {value}" for key, value in sorted(counts.items())) or "暂无签到运行"
+    nl = chr(10)
+    body = (
+        "过去 24 小时签到摘要" + nl + nl + summary + nl + nl
+        + ("需要关注：" + nl + nl.join(failures) if failures else "没有失败或验证码事件。")
+        + nl + nl + "本邮件不包含 Cookie、SToken、Token 或完整请求头。"
+    )
+    try:
+        send_email(
+            host=settings["smtp_host"], port=int(settings["smtp_port"]), username=settings["smtp_username"],
+            password=smtp_password_for_settings(box, settings, env_smtp_password), use_tls=bool(settings["smtp_use_tls"]),
+            sender=settings["smtp_from"], recipient=recipient, subject="米游社签到每日摘要", body=body,
+        )
+    except Exception as exc:
+        _record_notification(conn, None, "digest", recipient, "failed", exc.__class__.__name__)
+        return "failed"
+    _record_notification(conn, None, "digest", recipient, "sent")
+    return "sent"

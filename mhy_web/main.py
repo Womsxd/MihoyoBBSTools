@@ -19,10 +19,11 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .auth import clear_session, client_ip, establish_session, require_admin, require_auth, require_csrf
 from .db import connect, init_db, utcnow
-from .notifier import send_email, smtp_password_for_settings
+from .notifier import send_admin_daily_digest, send_email, smtp_password_for_settings
 from .users import authenticate_user, create_user, ensure_bootstrap_admin, list_users, update_user
 from .repository import (
     add_audit_log,
+    canonical_display_name,
     create_account,
     delete_account,
     get_account,
@@ -34,6 +35,7 @@ from .repository import (
     update_account,
     update_notification_settings,
     validate_account_credentials,
+    validate_display_name_available,
 )
 from .qr_login import complete_cookies, create_qr, format_cookie, new_device_id, query_qr
 from .runner import RunnerManager
@@ -41,6 +43,7 @@ from .schemas import (
     AccountCreateIn,
     AccountOut,
     AccountPatchIn,
+    AuditLogOut,
     CredentialValidationOut,
     LoginIn,
     LoginOut,
@@ -135,9 +138,11 @@ def create_app(
     def login(payload: LoginIn, request: Request, conn: sqlite3.Connection = Depends(get_db)) -> LoginOut:
         user = authenticate_user(conn, payload.username, payload.password)
         if not user:
+            add_audit_log(conn, actor=payload.username or "unknown", action="auth.login_failed", ip=client_ip(request))
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="用户名或密码错误")
         token = establish_session(request, user["username"], user["role"])
-        return LoginOut(ok=True, csrf_token=token, role=user["role"])
+        add_audit_log(conn, actor=user["username"], action="auth.login", ip=client_ip(request), detail={"role": user["role"]})
+        return LoginOut(ok=True, csrf_token=token, role=user["role"], username=user["username"])
 
     @app.post("/api/auth/logout", response_model=LoginOut)
     def logout(
@@ -153,13 +158,15 @@ def create_app(
         role = request.session.get("role")
         if not request.session.get("authenticated") or role not in {"admin", "user"}:
             return LoginOut(ok=False)
-        return LoginOut(ok=True, csrf_token=request.session.get("csrf_token"), role=role)
+        return LoginOut(ok=True, csrf_token=request.session.get("csrf_token"), role=role, username=request.session.get("actor"))
 
     @app.get("/api/accounts", response_model=list[AccountOut])
     def api_list_accounts(
+        request: Request,
         conn: sqlite3.Connection = Depends(get_db),
         actor: str = Depends(require_auth),
     ) -> list[AccountOut]:
+        add_audit_log(conn, actor=actor, action="account.list", ip=client_ip(request))
         return list_accounts(conn, box)
 
     @app.post("/api/accounts/manual", response_model=AccountOut, status_code=status.HTTP_201_CREATED)
@@ -170,7 +177,10 @@ def create_app(
         actor: str = Depends(require_auth),
         _: None = Depends(require_csrf),
     ) -> AccountOut:
-        account_id = create_account(conn, box, payload)
+        try:
+            account_id = create_account(conn, box, payload, created_by=actor)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         add_audit_log(
             conn,
             actor=actor,
@@ -178,7 +188,7 @@ def create_app(
             target_type="account",
             target_id=str(account_id),
             ip=client_ip(request),
-            detail={"display_name": payload.display_name},
+            detail={"display_name": canonical_display_name(payload.display_name)},
         )
         account = get_account(conn, box, account_id)
         assert account is not None
@@ -193,6 +203,7 @@ def create_app(
         account = get_account(conn, box, account_id)
         if not account:
             raise HTTPException(status_code=404, detail="账号不存在")
+        add_audit_log(conn, actor=actor, action="account.view", target_type="account", target_id=str(account_id))
         return account
 
     @app.patch("/api/accounts/{account_id}", response_model=AccountOut)
@@ -206,8 +217,13 @@ def create_app(
     ) -> AccountOut:
         if payload.credentials is not None and not payload.credentials_confirmed:
             raise HTTPException(status_code=400, detail="修改凭据必须显式确认；请勾选“确认更改凭据”后重试")
-        if not update_account(conn, box, account_id, payload):
+        existing_row = get_account_row(conn, account_id)
+        if not existing_row:
             raise HTTPException(status_code=404, detail="账号不存在")
+        try:
+            update_account(conn, box, account_id, payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         add_audit_log(
             conn,
             actor=actor,
@@ -215,6 +231,7 @@ def create_app(
             target_type="account",
             target_id=str(account_id),
             ip=client_ip(request),
+            detail={"display_name": canonical_display_name(payload.display_name) if payload.display_name else existing_row["display_name"], "fields": sorted(payload.model_dump(exclude_unset=True)), "credentials_changed": payload.credentials is not None},
         )
         account = get_account(conn, box, account_id)
         assert account is not None
@@ -228,8 +245,10 @@ def create_app(
         actor: str = Depends(require_auth),
         _: None = Depends(require_csrf),
     ) -> Response:
-        if not delete_account(conn, account_id):
+        row = get_account_row(conn, account_id)
+        if not row:
             raise HTTPException(status_code=404, detail="账号不存在")
+        delete_account(conn, account_id)
         add_audit_log(
             conn,
             actor=actor,
@@ -237,6 +256,7 @@ def create_app(
             target_type="account",
             target_id=str(account_id),
             ip=client_ip(request),
+            detail={"display_name": row["display_name"]},
         )
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -261,7 +281,8 @@ def create_app(
         actor: str = Depends(require_auth),
         _: None = Depends(require_csrf),
     ) -> RunOut:
-        if not get_account_row(conn, account_id):
+        row = get_account_row(conn, account_id)
+        if not row:
             raise HTTPException(status_code=404, detail="账号不存在")
         run_id = app.state.runner.start(account_id, "manual")
         add_audit_log(
@@ -271,7 +292,7 @@ def create_app(
             target_type="account",
             target_id=str(account_id),
             ip=client_ip(request),
-            detail={"run_id": run_id},
+            detail={"run_id": run_id, "display_name": row["display_name"]},
         )
         conn.commit()
         rows = list_runs(conn, account_id, limit=1)
@@ -306,20 +327,27 @@ def create_app(
         actor: str = Depends(require_auth),
         _: None = Depends(require_csrf),
     ) -> QrLoginCreateOut:
+        display_name = ""
+        if payload.display_name:
+            try:
+                display_name = validate_display_name_available(conn, payload.display_name)
+            except ValueError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
         device_id = new_device_id()
         result = create_qr(payload.flow, device_id)
         if not result.get("ok") or not result.get("ticket") or not result.get("qr_url"):
             raise HTTPException(status_code=502, detail=result.get("message") or "二维码创建失败")
         now = utcnow()
         cur = conn.execute(
-            "INSERT INTO login_sessions(flow, ticket, status, qr_url, device_id, display_name, created_at) VALUES(?, ?, 'created', ?, ?, ?, ?)",
-            (payload.flow, result["ticket"], result["qr_url"], device_id, payload.display_name or "", now),
+            "INSERT INTO login_sessions(flow, ticket, status, qr_url, device_id, display_name, created_by, created_at) VALUES(?, ?, 'created', ?, ?, ?, ?, ?)",
+            (payload.flow, result["ticket"], result["qr_url"], device_id, display_name, actor, now),
         )
         return QrLoginCreateOut(session_id=int(cur.lastrowid), flow=payload.flow, qr_url=result["qr_url"], status="created")
 
     @app.get("/api/auth/mihoyo/qr/{session_id}/status", response_model=QrLoginStatusOut)
     def api_query_mihoyo_qr(
         session_id: int,
+        request: Request,
         conn: sqlite3.Connection = Depends(get_db),
         actor: str = Depends(require_auth),
     ) -> QrLoginStatusOut:
@@ -353,12 +381,25 @@ def create_app(
             if account_id:
                 update_account(conn, box, int(account_id), AccountPatchIn(credentials=credentials, device=device))
             else:
-                account_id = create_account(conn, box, AccountCreateIn(
-                    display_name=row["display_name"] or f"扫码用户{aid[-4:] if aid else ''}",
-                    credentials=credentials,
-                    device=device,
-                ))
+                try:
+                    account_id = create_account(conn, box, AccountCreateIn(
+                        display_name=row["display_name"] or f"扫码用户{aid[-4:] if aid else ''}",
+                        credentials=credentials,
+                        device=device,
+                    ), created_by=row["created_by"] if "created_by" in row.keys() else actor)
+                except ValueError as exc:
+                    raise HTTPException(status_code=409, detail=str(exc)) from exc
                 conn.execute("UPDATE login_sessions SET result_account_id = ? WHERE id = ?", (account_id, session_id))
+                created_row = get_account_row(conn, int(account_id))
+                add_audit_log(
+                    conn,
+                    actor=row["created_by"] or actor,
+                    action="account.create",
+                    target_type="account",
+                    target_id=str(account_id),
+                    ip=client_ip(request),
+                    detail={"display_name": created_row["display_name"] if created_row else "", "source": "qr_login"},
+                )
             conn.execute("UPDATE login_sessions SET credentials_enc_json = ? WHERE id = ?", (enc, session_id))
             return int(account_id), errors
 
@@ -417,6 +458,35 @@ def create_app(
                 id=row["id"], account_id=row["account_id"], account_display_name=row["account_display_name"],
                 event_type=row["event_type"], recipient=row["recipient"], status=row["status"],
                 error_message_safe=row["error_message_safe"], created_at=row["created_at"],
+            )
+            for row in rows
+        ]
+
+    @app.get("/api/admin/audit-logs", response_model=list[AuditLogOut])
+    def api_list_audit_logs(
+        limit: int = 100,
+        conn: sqlite3.Connection = Depends(get_db),
+        actor: str = Depends(require_admin),
+    ) -> list[AuditLogOut]:
+        rows = conn.execute(
+            """
+            SELECT l.*,
+                COALESCE(
+                    NULLIF(json_extract(l.detail_json_safe, '$.display_name'), ''),
+                    a.display_name,
+                    CASE WHEN l.target_type = 'account' THEN '账号#' || l.target_id ELSE l.target_type || '#' || l.target_id END
+                ) AS target_label
+            FROM audit_logs l
+            LEFT JOIN accounts a ON l.target_type = 'account' AND CAST(a.id AS TEXT) = l.target_id
+            ORDER BY l.id DESC
+            LIMIT ?
+            """,
+            (max(1, min(limit, 300)),),
+        ).fetchall()
+        return [
+            AuditLogOut(
+                id=row["id"], actor=row["actor"], action=row["action"], target_type=row["target_type"],
+                target_id=row["target_id"], target_label=row["target_label"], ip=row["ip"], detail=json.loads(row["detail_json_safe"] or "{}"), created_at=row["created_at"],
             )
             for row in rows
         ]
@@ -493,6 +563,15 @@ def create_app(
     ) -> NotificationSettingsOut:
         update_notification_settings(conn, box, payload, settings.smtp_password)
         return notification_settings_to_out(get_notification_settings_row(conn))
+
+    @app.post("/api/settings/notifications/digest")
+    def api_send_notification_digest(
+        conn: sqlite3.Connection = Depends(get_db),
+        actor: str = Depends(require_admin),
+        _: None = Depends(require_csrf),
+    ) -> dict[str, str]:
+        row = get_notification_settings_row(conn)
+        return {"status": send_admin_daily_digest(conn, box, settings=row, env_smtp_password=settings.smtp_password)}
 
     @app.post("/api/settings/notifications/test")
     def api_test_notification(

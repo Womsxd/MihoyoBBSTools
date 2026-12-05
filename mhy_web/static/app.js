@@ -1,6 +1,7 @@
 let csrfToken = '';
 let accounts = [];
 let currentRole = null;
+let currentUsername = '';
 const isAdminPage = window.location.pathname === '/admin';
 const hasSigninUi = () => Boolean($('signinView'));
 const hasAdminUi = () => Boolean($('adminView'));
@@ -75,7 +76,7 @@ async function loadCurrentView() {
   const tasks = [];
   if (hasSigninUi()) tasks.push(loadAccounts());
   if (hasAdminUi() && isAdminPage && currentRole === 'admin') {
-    tasks.push(loadNotificationSettings(), loadUsers(), loadNotificationEvents());
+    tasks.push(loadNotificationSettings(), loadUsers(), loadNotificationEvents(), loadAuditLogs());
   }
   await Promise.all(tasks);
 }
@@ -84,6 +85,7 @@ async function checkSession() {
   const data = await api('/api/auth/session');
   if (data.ok) {
     csrfToken = data.csrf_token;
+    currentUsername = data.username || '';
     showApp();
     applyRole(data.role);
     await loadCurrentView();
@@ -121,7 +123,7 @@ function renderAccounts() {
   tbody.innerHTML = accounts.map((account) => `
     <tr>
       <td><strong>${escapeHtml(account.display_name)}</strong><br>
-        <small>${account.enabled ? '已启用' : '已停用'} · ${escapeHtml(account.stuid_masked || account.uid_masked || '未绑定UID')}</small>
+        <small>${account.enabled ? '已启用' : '已停用'} · ${escapeHtml(account.stuid_masked || account.uid_masked || '未绑定UID')} · 创建者：${escapeHtml(account.created_by || '未知')}</small>
       </td>
       <td>${credentialBadges(account)}</td>
       <td>${statusBadge(account)}</td>
@@ -291,6 +293,7 @@ window.editAccount = function editAccount(id) {
   if (!account) return;
   if (!confirm(`确定要编辑这个账号吗？
 账号：${account.display_name}`)) return;
+  if (account.created_by !== currentUsername && !confirm('这个配置并不是由你创建，确定要修改吗？确认后允许修改。')) return;
   fillAccountForm(account);
 };
 
@@ -335,6 +338,18 @@ async function loadNotificationSettings() {
   $('rateLimitMinutes').value = data.rate_limit_minutes || 360;
 }
 
+
+async function loadAuditLogs() {
+  const rows = await api('/api/admin/audit-logs');
+  const showRead = $('showReadAudit') && $('showReadAudit').checked;
+  const visible = rows.filter((row) => showRead || !['auth.login','auth.login_failed','account.list','account.view'].includes(row.action));
+  const tbody = $('auditRows');
+  if (!visible.length) { tbody.innerHTML = '<tr><td colspan="6">暂无重点审计记录。</td></tr>'; return; }
+  tbody.innerHTML = visible.map((row) => `<tr>
+    <td><small>${escapeHtml(row.created_at)}</small></td><td>${escapeHtml(row.actor)}</td><td>${escapeHtml(row.action)}</td>
+    <td>${escapeHtml(row.target_label || row.target_type)}</td><td>${escapeHtml(row.ip)}</td><td><small>${escapeHtml(JSON.stringify(row.detail || {}))}</small></td>
+  </tr>`).join('');
+}
 
 async function loadNotificationEvents() {
   const rows = await api('/api/admin/notification-events');
@@ -427,6 +442,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         body: JSON.stringify({username: $('loginUsername').value, password: $('loginPassword').value}),
       });
       csrfToken = data.csrf_token;
+      currentUsername = data.username || '';
       showApp();
       applyRole(data.role);
       await loadCurrentView();
@@ -533,8 +549,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   if ($('refreshNotificationEvents')) $('refreshNotificationEvents').addEventListener('click', loadNotificationEvents);
+  if ($('refreshAuditLogs')) $('refreshAuditLogs').addEventListener('click', loadAuditLogs);
+  if ($('showReadAudit')) $('showReadAudit').addEventListener('change', loadAuditLogs);
 
-if ($('sendTestEmail')) $('sendTestEmail').addEventListener('click', async () => {
+  if ($('sendDigestEmail')) $('sendDigestEmail').addEventListener('click', async () => {
+    try {
+      const result = await api('/api/settings/notifications/digest', {method: 'POST', body: '{}'});
+      toast(`每日摘要状态：${result.status}`, result.status === 'sent' ? 'success' : 'error');
+      await loadNotificationEvents();
+    } catch (error) { toast(error.message, 'error'); }
+  });
+
+  if ($('sendTestEmail')) $('sendTestEmail').addEventListener('click', async () => {
     const recipient = $('testRecipient').value.trim();
     if (!recipient) { toast('请先填写测试收件人', 'error'); return; }
     try {

@@ -144,6 +144,7 @@ def test_login_returns_admin_role_and_session_contains_role(client: TestClient):
     response = client.get("/api/auth/session")
     assert response.status_code == 200
     assert response.json()["role"] == "admin"
+    assert response.json()["username"] == "admin"
     assert response.json()["csrf_token"] == csrf
 
 
@@ -270,11 +271,13 @@ def test_edit_credential_guard_markup_and_script(client: TestClient):
     assert "国际服云游戏总开关" in response.text
     assert "独立网页活动模块" in response.text
     assert "task-tree" in response.text
+    assert "这个配置并不是由你创建" not in response.text
     assert "不表示所有游戏都会签到" in response.text
 
     app_js = (Path(__file__).parents[1] / "mhy_web" / "static" / "app.js").read_text(encoding="utf-8")
     assert "确定要编辑这个账号吗？" in app_js
     assert "credentials_confirmed = true" in app_js
+    assert "这个配置并不是由你创建" in app_js
 
 
 def test_patch_credentials_requires_explicit_confirmation(client: TestClient, tmp_path: Path):
@@ -326,3 +329,70 @@ def test_notification_events_are_admin_only(client: TestClient):
     logout(client, admin_csrf)
     login(client, "friend", "user-password-1")
     assert client.get("/api/admin/notification-events").status_code == 403
+
+
+
+def test_account_ownership_and_audit_logs(client: TestClient):
+    csrf = login(client)
+    created = client.post("/api/accounts/manual", json={"display_name": "归属测试"}, headers={"X-CSRF-Token": csrf})
+    assert created.status_code == 201
+    assert created.json()["created_by"] == "admin"
+    audit = client.get("/api/admin/audit-logs")
+    assert audit.status_code == 200
+    actions = [row["action"] for row in audit.json()]
+    assert "account.create" in actions and "auth.login" in actions
+    assert all("password" not in str(row.get("detail", {})).lower() for row in audit.json())
+
+    create_user(client, csrf)
+    logout(client, csrf)
+    login(client, "friend", "user-password-1")
+    assert client.get("/api/admin/audit-logs").status_code == 403
+
+
+def test_account_display_names_must_be_unique_for_manual_create_and_patch(client: TestClient):
+    csrf = login(client)
+    first = client.post("/api/accounts/manual", json={"display_name": "Alpha"}, headers={"X-CSRF-Token": csrf})
+    assert first.status_code == 201, first.text
+
+    duplicate = client.post("/api/accounts/manual", json={"display_name": " alpha  "}, headers={"X-CSRF-Token": csrf})
+    assert duplicate.status_code == 409
+    assert "展示名已存在" in duplicate.json()["detail"]
+
+    second = client.post("/api/accounts/manual", json={"display_name": "Beta"}, headers={"X-CSRF-Token": csrf})
+    assert second.status_code == 201, second.text
+    patch_duplicate = client.patch(
+        f"/api/accounts/{second.json()['id']}",
+        json={"display_name": "ALPHA"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert patch_duplicate.status_code == 409
+    patch_same = client.patch(
+        f"/api/accounts/{second.json()['id']}",
+        json={"display_name": "Beta"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert patch_same.status_code == 200
+
+
+def test_scan_display_name_must_be_unique(client: TestClient):
+    csrf = login(client)
+    created = client.post("/api/accounts/manual", json={"display_name": "扫码占位"}, headers={"X-CSRF-Token": csrf})
+    assert created.status_code == 201
+    duplicate = client.post(
+        "/api/auth/mihoyo/qr",
+        json={"flow": "app_bbs", "display_name": " 扫码占位 "},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert duplicate.status_code == 409
+    assert "展示名已存在" in duplicate.json()["detail"]
+
+
+def test_audit_log_target_uses_account_display_name(client: TestClient):
+    csrf = login(client)
+    created = client.post("/api/accounts/manual", json={"display_name": "审计显示名"}, headers={"X-CSRF-Token": csrf})
+    assert created.status_code == 201
+    audit = client.get("/api/admin/audit-logs")
+    assert audit.status_code == 200
+    create_row = next(row for row in audit.json() if row["action"] == "account.create")
+    assert create_row["target_label"] == "审计显示名"
+    assert "account#" not in create_row["target_label"]
