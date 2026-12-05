@@ -1,0 +1,320 @@
+"""FastAPI application for the community sign-in management service."""
+
+from __future__ import annotations
+
+import sqlite3
+import warnings
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Iterator
+
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
+
+from .auth import clear_session, client_ip, establish_session, require_auth, require_csrf, verify_login
+from .db import connect, init_db
+from .notifier import send_email, smtp_password_for_settings
+from .repository import (
+    add_audit_log,
+    create_account,
+    delete_account,
+    get_account,
+    get_account_row,
+    get_notification_settings_row,
+    list_accounts,
+    list_runs,
+    notification_settings_to_out,
+    update_account,
+    update_notification_settings,
+    validate_account_credentials,
+)
+from .runner import RunnerManager
+from .schemas import (
+    AccountCreateIn,
+    AccountOut,
+    AccountPatchIn,
+    CredentialValidationOut,
+    LoginIn,
+    LoginOut,
+    NotificationSettingsIn,
+    NotificationSettingsOut,
+    NotificationTestIn,
+    RunOut,
+)
+from .security import SecretBox
+from .settings import Settings, get_settings
+
+PACKAGE_DIR = Path(__file__).resolve().parent
+STATIC_DIR = PACKAGE_DIR / "static"
+
+
+def create_app(
+    *,
+    settings: Settings | None = None,
+    database_path: str | Path | None = None,
+    secret_box: SecretBox | None = None,
+) -> FastAPI:
+    settings = settings or get_settings()
+    db_path = Path(database_path or settings.database_path)
+    box = secret_box or SecretBox.from_keys(
+        settings.secret_key_ring,
+        allow_ephemeral=not settings.is_production,
+    )
+    if box.ephemeral:
+        warnings.warn(
+            "MHY_SECRET_KEY 未配置，当前使用临时开发密钥；重启后已保存凭据将无法解密。",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+
+    conn = connect(db_path)
+    try:
+        init_db(conn)
+        conn.commit()
+    finally:
+        conn.close()
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        yield
+        _app.state.runner.shutdown()
+
+    app = FastAPI(title="MihoyoBBSTools Community", version="0.1.0", lifespan=lifespan)
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=settings.session_secret,
+        same_site="lax",
+        https_only=settings.is_production,
+        max_age=60 * 60 * 12,
+    )
+    app.state.settings = settings
+    app.state.database_path = db_path
+    app.state.secret_box = box
+    app.state.runner = RunnerManager(db_path, settings, box)
+
+    if STATIC_DIR.exists():
+        app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+    def get_db() -> Iterator[sqlite3.Connection]:
+        conn = connect(db_path)
+        try:
+            init_db(conn)
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    @app.get("/", include_in_schema=False)
+    def index() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html")
+
+    @app.post("/api/auth/login", response_model=LoginOut)
+    def login(payload: LoginIn, request: Request) -> LoginOut:
+        if not verify_login(settings, payload):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="用户名或密码错误")
+        token = establish_session(request)
+        return LoginOut(ok=True, csrf_token=token)
+
+    @app.post("/api/auth/logout", response_model=LoginOut)
+    def logout(
+        request: Request,
+        actor: str = Depends(require_auth),
+        _: None = Depends(require_csrf),
+    ) -> LoginOut:
+        clear_session(request)
+        return LoginOut(ok=True)
+
+    @app.get("/api/auth/session", response_model=LoginOut)
+    def session_state(request: Request) -> LoginOut:
+        if not request.session.get("authenticated"):
+            return LoginOut(ok=False)
+        return LoginOut(ok=True, csrf_token=request.session.get("csrf_token"))
+
+    @app.get("/api/accounts", response_model=list[AccountOut])
+    def api_list_accounts(
+        conn: sqlite3.Connection = Depends(get_db),
+        actor: str = Depends(require_auth),
+    ) -> list[AccountOut]:
+        return list_accounts(conn, box)
+
+    @app.post("/api/accounts/manual", response_model=AccountOut, status_code=status.HTTP_201_CREATED)
+    def api_create_account(
+        payload: AccountCreateIn,
+        request: Request,
+        conn: sqlite3.Connection = Depends(get_db),
+        actor: str = Depends(require_auth),
+        _: None = Depends(require_csrf),
+    ) -> AccountOut:
+        account_id = create_account(conn, box, payload)
+        add_audit_log(
+            conn,
+            actor=actor,
+            action="account.create",
+            target_type="account",
+            target_id=str(account_id),
+            ip=client_ip(request),
+            detail={"display_name": payload.display_name},
+        )
+        account = get_account(conn, box, account_id)
+        assert account is not None
+        return account
+
+    @app.get("/api/accounts/{account_id}", response_model=AccountOut)
+    def api_get_account(
+        account_id: int,
+        conn: sqlite3.Connection = Depends(get_db),
+        actor: str = Depends(require_auth),
+    ) -> AccountOut:
+        account = get_account(conn, box, account_id)
+        if not account:
+            raise HTTPException(status_code=404, detail="账号不存在")
+        return account
+
+    @app.patch("/api/accounts/{account_id}", response_model=AccountOut)
+    def api_update_account(
+        account_id: int,
+        payload: AccountPatchIn,
+        request: Request,
+        conn: sqlite3.Connection = Depends(get_db),
+        actor: str = Depends(require_auth),
+        _: None = Depends(require_csrf),
+    ) -> AccountOut:
+        if not update_account(conn, box, account_id, payload):
+            raise HTTPException(status_code=404, detail="账号不存在")
+        add_audit_log(
+            conn,
+            actor=actor,
+            action="account.update",
+            target_type="account",
+            target_id=str(account_id),
+            ip=client_ip(request),
+        )
+        account = get_account(conn, box, account_id)
+        assert account is not None
+        return account
+
+    @app.delete("/api/accounts/{account_id}", status_code=status.HTTP_204_NO_CONTENT)
+    def api_delete_account(
+        account_id: int,
+        request: Request,
+        conn: sqlite3.Connection = Depends(get_db),
+        actor: str = Depends(require_auth),
+        _: None = Depends(require_csrf),
+    ) -> Response:
+        if not delete_account(conn, account_id):
+            raise HTTPException(status_code=404, detail="账号不存在")
+        add_audit_log(
+            conn,
+            actor=actor,
+            action="account.delete",
+            target_type="account",
+            target_id=str(account_id),
+            ip=client_ip(request),
+        )
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    @app.post("/api/accounts/{account_id}/validate-credentials", response_model=CredentialValidationOut)
+    def api_validate_credentials(
+        account_id: int,
+        conn: sqlite3.Connection = Depends(get_db),
+        actor: str = Depends(require_auth),
+        _: None = Depends(require_csrf),
+    ) -> CredentialValidationOut:
+        row = get_account_row(conn, account_id)
+        if not row:
+            raise HTTPException(status_code=404, detail="账号不存在")
+        checks = validate_account_credentials(box, row)
+        return CredentialValidationOut(ok=checks.get("cn_cookie") == "ok" and checks.get("stoken") == "ok", checks=checks)
+
+    @app.post("/api/accounts/{account_id}/run", response_model=RunOut, status_code=status.HTTP_202_ACCEPTED)
+    def api_run_account(
+        account_id: int,
+        request: Request,
+        conn: sqlite3.Connection = Depends(get_db),
+        actor: str = Depends(require_auth),
+        _: None = Depends(require_csrf),
+    ) -> RunOut:
+        if not get_account_row(conn, account_id):
+            raise HTTPException(status_code=404, detail="账号不存在")
+        run_id = app.state.runner.start(account_id, "manual")
+        add_audit_log(
+            conn,
+            actor=actor,
+            action="account.run",
+            target_type="account",
+            target_id=str(account_id),
+            ip=client_ip(request),
+            detail={"run_id": run_id},
+        )
+        conn.commit()
+        rows = list_runs(conn, account_id, limit=1)
+        return rows[0]
+
+    @app.get("/api/accounts/{account_id}/runs", response_model=list[RunOut])
+    def api_account_runs(
+        account_id: int,
+        conn: sqlite3.Connection = Depends(get_db),
+        actor: str = Depends(require_auth),
+    ) -> list[RunOut]:
+        if not get_account_row(conn, account_id):
+            raise HTTPException(status_code=404, detail="账号不存在")
+        return list_runs(conn, account_id)
+
+    @app.get("/api/runs/{run_id}", response_model=RunOut)
+    def api_get_run(
+        run_id: int,
+        conn: sqlite3.Connection = Depends(get_db),
+        actor: str = Depends(require_auth),
+    ) -> RunOut:
+        runs = [run for run in list_runs(conn, None, limit=500) if run.id == run_id]
+        if not runs:
+            raise HTTPException(status_code=404, detail="运行记录不存在")
+        return runs[0]
+
+    @app.get("/api/settings/notifications", response_model=NotificationSettingsOut)
+    def api_get_notification_settings(
+        conn: sqlite3.Connection = Depends(get_db),
+        actor: str = Depends(require_auth),
+    ) -> NotificationSettingsOut:
+        return notification_settings_to_out(get_notification_settings_row(conn))
+
+    @app.patch("/api/settings/notifications", response_model=NotificationSettingsOut)
+    def api_update_notification_settings(
+        payload: NotificationSettingsIn,
+        conn: sqlite3.Connection = Depends(get_db),
+        actor: str = Depends(require_auth),
+        _: None = Depends(require_csrf),
+    ) -> NotificationSettingsOut:
+        update_notification_settings(conn, box, payload, settings.smtp_password)
+        return notification_settings_to_out(get_notification_settings_row(conn))
+
+    @app.post("/api/settings/notifications/test")
+    def api_test_notification(
+        payload: NotificationTestIn,
+        conn: sqlite3.Connection = Depends(get_db),
+        actor: str = Depends(require_auth),
+        _: None = Depends(require_csrf),
+    ) -> dict[str, str]:
+        row = get_notification_settings_row(conn)
+        try:
+            send_email(
+                host=row["smtp_host"],
+                port=int(row["smtp_port"]),
+                username=row["smtp_username"],
+                password=smtp_password_for_settings(box, row, settings.smtp_password),
+                use_tls=bool(row["smtp_use_tls"]),
+                sender=row["smtp_from"],
+                recipient=str(payload.recipient),
+                subject="米游社签到平台测试邮件",
+                body="这是一封测试邮件。邮件中不包含任何账号凭据。",
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"测试邮件发送失败：{exc.__class__.__name__}") from exc
+        return {"status": "sent"}
+
+    return app

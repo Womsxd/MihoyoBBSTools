@@ -1,0 +1,171 @@
+{
+  "artifact_type": "agents-md-authoring.governance-coverage",
+  "companion": {
+    "contract_sha256": "d5ebfaba5d352e7f078c0b2532fed55323cf47b3a7f21aed93a16ad959e622d2",
+    "contract_version": "1.3.0",
+    "name": "agents-md-authoring",
+    "status": "available"
+  },
+  "completion": {
+    "blocking_reasons": [
+      "coverage skeleton 尚未逐项审核 evidence/status；不得在人工补齐前声称治理生成完成"
+    ],
+    "status": "blocked"
+  },
+  "generated_at": "2026-12-05T10:29:58Z",
+  "items": [
+    {
+      "applicability": "applicable",
+      "id": "core.docs-skeleton",
+      "status": "unknown",
+      "unknown_reason": "coverage 骨架仅完成动态枚举；尚未审核该治理项的覆盖证据"
+    },
+    {
+      "applicability": "applicable",
+      "id": "git.commit-governance",
+      "status": "unknown",
+      "unknown_reason": "coverage 骨架仅完成动态枚举；尚未审核该治理项的覆盖证据"
+    },
+    {
+      "applicability": "applicable",
+      "id": "info.single-authority",
+      "status": "unknown",
+      "unknown_reason": "coverage 骨架仅完成动态枚举；尚未审核该治理项的覆盖证据"
+    },
+    {
+      "applicability": "applicable",
+      "id": "agents.constraint-mutation-guard",
+      "status": "unknown",
+      "unknown_reason": "coverage 骨架仅完成动态枚举；尚未审核该治理项的覆盖证据"
+    },
+    {
+      "applicability": "applicable",
+      "id": "agents.domain-rules",
+      "status": "unknown",
+      "unknown_reason": "coverage 骨架仅完成动态枚举；尚未审核该治理项的覆盖证据"
+    },
+    {
+      "applicability": "applicable",
+      "id": "ci.quality-policy",
+      "status": "unknown",
+      "unknown_reason": "coverage 骨架仅完成动态枚举；尚未审核该治理项的覆盖证据"
+    },
+    {
+      "applicability": "applicable",
+      "id": "release.versioning",
+      "status": "unknown",
+      "unknown_reason": "coverage 骨架仅完成动态枚举；尚未审核该治理项的覆盖证据"
+    },
+    {
+      "applicability": "not_applicable",
+      "id": "runtime.install-source",
+      "not_applicable_reason": "applies_when 按当前 predicates 求值为 false；若项目事实变化必须重新评估",
+      "status": "not_applicable"
+    },
+    {
+      "applicability": "not_applicable",
+      "id": "branch.parallel-governance",
+      "not_applicable_reason": "applies_when 按当前 predicates 求值为 false；若项目事实变化必须重新评估",
+      "status": "not_applicable"
+    },
+    {
+      "applicability": "applicable",
+      "id": "license.distribution",
+      "status": "unknown",
+      "unknown_reason": "coverage 骨架仅完成动态枚举；尚未审核该治理项的覆盖证据"
+    },
+    {
+      "applicability": "applicable",
+      "id": "security.secrets-hygiene",
+      "status": "unknown",
+      "unknown_reason": "coverage 骨架仅完成动态枚举；尚未审核该治理项的覆盖证据"
+    },
+    {
+      "applicability": "applicable",
+      "id": "ui.review-materials",
+      "status": "unknown",
+      "unknown_reason": "coverage 骨架仅完成动态枚举；尚未审核该治理项的覆盖证据"
+    },
+    {
+      "applicability": "applicable",
+      "id": "deploy.deployment",
+      "status": "unknown",
+      "unknown_reason": "coverage 骨架仅完成动态枚举；尚未审核该治理项的覆盖证据"
+    },
+    {
+      "applicability": "applicable",
+      "id": "docs.lifecycle-consistency",
+      "status": "unknown",
+      "unknown_reason": "coverage 骨架仅完成动态枚举；尚未审核该治理项的覆盖证据"
+    }
+  ],
+  "predicates": {
+    "has_deployment": {
+      "evidence": "项目目标是可部署 Web 服务，见 docs/PRD.md 与 docs/ARCHITECTURE.md",
+      "source": "repo_evidence",
+      "value": "true"
+    },
+    "has_ui": {
+      "evidence": "mhy_web/static 提供管理 UI",
+      "source": "repo_evidence",
+      "value": "true"
+    },
+    "installed_runtime_asset": {
+      "evidence": "本项目产物不是安装到 agent runtime 的 skill",
+      "source": "repo_evidence",
+      "value": "false"
+    },
+    "library_cli_or_skill": {
+      "evidence": "仓库保留上游 CLI 签到入口",
+      "source": "repo_evidence",
+      "value": "true"
+    },
+    "long_lived_project": {
+      "evidence": "项目预期长期维护和持续追随上游",
+      "source": "repo_evidence",
+      "value": "true"
+    },
+    "multi_branch_parallel": {
+      "evidence": "当前只有单个 feature 分支线，没有并行 feature  lanes",
+      "source": "repo_evidence",
+      "value": "false"
+    },
+    "multi_doc": {
+      "evidence": "docs/ 下有多份治理、架构、调研和开发文档",
+      "source": "repo_evidence",
+      "value": "true"
+    },
+    "multi_domain": {
+      "evidence": "同时存在 legacy 签到 runtime、Web 服务、凭据安全和通知领域",
+      "source": "repo_evidence",
+      "value": "true"
+    },
+    "public_or_distributed": {
+      "evidence": "仓库是公开 fork，继承 MIT 许可证并分发代码",
+      "source": "repo_evidence",
+      "value": "true"
+    },
+    "security_sensitive": {
+      "evidence": "项目处理 Cookie/SToken/云游戏 Token/SMTP 密码",
+      "source": "repo_evidence",
+      "value": "true"
+    },
+    "uses_agents_constraints": {
+      "evidence": "AGENTS.md 使用 CONSTRAINTS 约束区",
+      "source": "repo_evidence",
+      "value": "true"
+    },
+    "uses_ci_or_release": {
+      "evidence": "新增 GitHub Actions test workflow",
+      "source": "repo_evidence",
+      "value": "true"
+    },
+    "uses_git": {
+      "evidence": "项目是 git 仓库并使用远端 fork 协作",
+      "source": "repo_evidence",
+      "value": "true"
+    }
+  },
+  "project_specific_extensions": [],
+  "schema_version": "1.0.0"
+}

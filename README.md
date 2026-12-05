@@ -10,6 +10,27 @@
 
 ⚠️ **对于Fork的开发者/用户，请不要滥用GitHub Action，因为 GitHub 将计算您的分支 GitHub Actions 使用量并归属到上游存储库，这可能导致 GitHub 停用此上游存储库**
 
+## 社区版改造说明
+
+本 fork 正在上游 CLI 签到能力基础上增加熟人社群 Web 管理台：
+
+- 单一共享登录入口；
+- 账号列表和自定义展示名；
+- UI 勾选签到内容；
+- Cookie/SToken/云游戏 Token/SMTP 密码加密存储；
+- 串行手动签到执行；
+- 用户失败邮件通知和可选管理员同步通知。
+
+> 当前仍是第一阶段 MVP。上游 YAML/CLI 用法保留，但明文 YAML 不是社区版长期目标。敏感信息加密、安全和部署边界请先阅读 [SECURITY.md](SECURITY.md)；开发和启动命令见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)；完整调研与路线见 [docs/RESEARCH.md](docs/RESEARCH.md)。
+
+快速启动 Web MVP：
+
+```bash
+uv sync --dev
+cp .env.example .env  # 然后填入真实 MHY_SECRET_KEY 和共享密码
+uv run uvicorn --factory mhy_web.main:create_app --host 127.0.0.1 --port 8000
+```
+
 - 此项目的用途
 
   这是一个米游社的辅助签到项目，包含了以下功能

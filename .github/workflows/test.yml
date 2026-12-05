@@ -1,0 +1,43 @@
+name: test
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master, 'feature/**']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install dependencies
+        run: uv sync --dev --frozen
+
+      - name: Compile web package
+        run: uv run python -m compileall -q mhy_web
+
+      - name: Run tests
+        run: uv run pytest
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check frontend JavaScript syntax
+        run: node --check mhy_web/static/app.js
+
+      - name: Scan tracked files for obvious secrets
+        run: uv run python scripts/check_secrets.py
