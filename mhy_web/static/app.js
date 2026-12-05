@@ -355,7 +355,7 @@ async function pollQr(id) {
     $('qrStatus').textContent = `状态：${data.status}${data.uid ? '，UID：' + data.uid : ''}`;
     if (data.status === 'confirmed') {
       clearInterval(qrTimer); qrTimer = null;
-      toast('扫码已确认；账号自动绑定将在下一切片接入。', 'success');
+      toast('扫码已确认，账号已自动绑定。', 'success');
     } else if (['expired','error'].includes(data.status)) {
       clearInterval(qrTimer); qrTimer = null;
     }
