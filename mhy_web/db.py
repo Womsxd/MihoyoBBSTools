@@ -22,6 +22,7 @@ def connect(database_path: str | Path) -> sqlite3.Connection:
     conn = sqlite3.connect(path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 10000")
     return conn
 
 
@@ -165,10 +166,11 @@ def init_db(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE accounts ADD COLUMN cloud_token_keys TEXT NOT NULL DEFAULT ''")
 
     now = utcnow()
-    conn.execute(
-        "INSERT OR IGNORE INTO notification_settings(id, updated_at) VALUES(1, ?)",
-        (now,),
-    )
+    if conn.execute("SELECT id FROM notification_settings WHERE id = 1").fetchone() is None:
+        conn.execute(
+            "INSERT OR IGNORE INTO notification_settings(id, updated_at) VALUES(1, ?)",
+            (now,),
+        )
     conn.execute(
         "INSERT OR REPLACE INTO schema_meta(key, value) VALUES('schema_version', ?)",
         (str(SCHEMA_VERSION),),

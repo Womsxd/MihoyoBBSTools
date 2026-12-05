@@ -237,3 +237,17 @@ def test_validate_credentials_returns_shape_checks_without_secret(client: TestCl
     assert response.json()["checks"]["cn_cookie"] == "ok"
     assert response.json()["checks"]["stoken"] == "ok"
     assert "stoken-secret" not in response.text
+
+
+def test_manual_run_request_does_not_deadlock_sqlite(client: TestClient, monkeypatch):
+    from mhy_web.runner import RunnerManager
+    monkeypatch.setattr(RunnerManager, "_execute", lambda self, run_id, account_id: None)
+    csrf = login(client)
+    created = client.post(
+        "/api/accounts/manual",
+        json={"display_name": "运行测试", "credentials": {"cn_cookie": "cookie_token=x; ltuid=1;", "stoken": "s", "stuid": "1", "mid": "m"}},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert created.status_code == 201, created.text
+    response = client.post(f"/api/accounts/{created.json()['id']}/run", headers={"X-CSRF-Token": csrf})
+    assert response.status_code == 202, response.text
