@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import io
 import json
 import sqlite3
 import warnings
+
+import segno
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Iterator
@@ -330,6 +333,14 @@ def create_app(
             payload = {"cookies": result.get("cookies", {}), "user_info": result.get("user_info", {})}
             conn.execute("UPDATE login_sessions SET credentials_enc_json = ? WHERE id = ?", (box.encrypt_secret(json.dumps(payload, ensure_ascii=False)), session_id))
         return QrLoginStatusOut(session_id=session_id, status=new_status, message=str(result.get("message") or ""), credential_keys=sorted(result.get("cookies", {})), uid=str((result.get("user_info") or {}).get("aid", "")))
+
+    @app.get("/api/auth/mihoyo/qr/{session_id}/image", include_in_schema=False)
+    def api_mihoyo_qr_image(session_id: int, conn: sqlite3.Connection = Depends(get_db), actor: str = Depends(require_auth)) -> Response:
+        row = conn.execute("SELECT qr_url FROM login_sessions WHERE id = ?", (session_id,)).fetchone()
+        if not row or not row["qr_url"]:
+            raise HTTPException(status_code=404, detail="二维码不存在")
+        buf = io.BytesIO(); segno.make(row["qr_url"]).save(buf, kind="png", scale=6, border=2)
+        return Response(content=buf.getvalue(), media_type="image/png")
 
     @app.get("/api/admin/users", response_model=list[WebUserOut])
     def api_list_web_users(
