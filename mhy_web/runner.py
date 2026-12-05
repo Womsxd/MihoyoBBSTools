@@ -165,6 +165,7 @@ class RunnerManager:
                 _write_secure_yaml(config_path, cfg)
                 env = os.environ.copy()
                 env["AutoMihoyoBBS_config_path"] = str(tmp_path)
+                env["PYTHONIOENCODING"] = "utf-8"
                 env.pop("GITHUB_ACTIONS", None)
                 proc = subprocess.run(
                     [sys.executable, "-m", "mhy_web.legacy_entry"],
