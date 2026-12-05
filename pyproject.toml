@@ -1,0 +1,32 @@
+[project]
+name = "mihoyobbstools-community"
+version = "0.1.0"
+description = "Community-oriented MihoyoBBSTools fork with encrypted credential management and web UI"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+dependencies = [
+    "httpx>=0.26.0",
+    "crontab~=1.0.1",
+    "PyYAML~=6.0",
+    "pytz~=2024.1",
+    "fastapi==0.165.0",
+    "uvicorn==0.54.0",
+    "cryptography>=50.0.2,<51.0.0",
+    "itsdangerous>=2.1.0,<3.0.0",
+    "python-dotenv>=1.0.0,<2.0.0",
+    "email-validator>=2.0.0,<3.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0,<10.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+
+[tool.uv]
+package = false

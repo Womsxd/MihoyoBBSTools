@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "entries": [
+    {"fact_type": "project_status", "authority": "docs/PROJECT_STATUS.md"},
+    {"fact_type": "product_requirements", "authority": "docs/PRD.md"},
+    {"fact_type": "architecture", "authority": "docs/ARCHITECTURE.md"},
+    {"fact_type": "development_commands", "authority": "docs/DEVELOPMENT.md"},
+    {"fact_type": "decisions", "authority": "docs/DECISIONS.md"},
+    {"fact_type": "git_governance", "authority": "docs/GIT_GOVERNANCE.md"},
+    {"fact_type": "commit_messages", "authority": "docs/COMMIT_MESSAGES.md"},
+    {"fact_type": "security", "authority": "SECURITY.md"},
+    {"fact_type": "ci_cd_policy", "authority": "docs/CI_CD.md"},
+    {"fact_type": "versioning", "authority": "docs/VERSIONING.md"}
+  ]
+}

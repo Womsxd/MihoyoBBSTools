@@ -1,0 +1,80 @@
+{
+  "has_deployment": {
+    "value": true,
+    "source": "repo_evidence",
+    "evidence": "项目目标是可部署 Web 服务，见 docs/PRD.md 与 docs/ARCHITECTURE.md",
+    "reason": "项目目标是可部署 Web 服务，见 docs/PRD.md 与 docs/ARCHITECTURE.md"
+  },
+  "has_ui": {
+    "value": true,
+    "source": "repo_evidence",
+    "evidence": "mhy_web/static 提供管理 UI",
+    "reason": "mhy_web/static 提供管理 UI"
+  },
+  "installed_runtime_asset": {
+    "value": false,
+    "source": "repo_evidence",
+    "evidence": "本项目产物不是安装到 agent runtime 的 skill",
+    "reason": "本项目产物不是安装到 agent runtime 的 skill"
+  },
+  "library_cli_or_skill": {
+    "value": true,
+    "source": "repo_evidence",
+    "evidence": "仓库保留上游 CLI 签到入口",
+    "reason": "仓库保留上游 CLI 签到入口"
+  },
+  "long_lived_project": {
+    "value": true,
+    "source": "repo_evidence",
+    "evidence": "项目预期长期维护和持续追随上游",
+    "reason": "项目预期长期维护和持续追随上游"
+  },
+  "multi_branch_parallel": {
+    "value": false,
+    "source": "repo_evidence",
+    "evidence": "当前只有单个 feature 分支线，没有并行 feature  lanes",
+    "reason": "当前只有单个 feature 分支线，没有并行 feature  lanes"
+  },
+  "multi_doc": {
+    "value": true,
+    "source": "repo_evidence",
+    "evidence": "docs/ 下有多份治理、架构、调研和开发文档",
+    "reason": "docs/ 下有多份治理、架构、调研和开发文档"
+  },
+  "multi_domain": {
+    "value": true,
+    "source": "repo_evidence",
+    "evidence": "同时存在 legacy 签到 runtime、Web 服务、凭据安全和通知领域",
+    "reason": "同时存在 legacy 签到 runtime、Web 服务、凭据安全和通知领域"
+  },
+  "public_or_distributed": {
+    "value": true,
+    "source": "repo_evidence",
+    "evidence": "仓库是公开 fork，继承 MIT 许可证并分发代码",
+    "reason": "仓库是公开 fork，继承 MIT 许可证并分发代码"
+  },
+  "security_sensitive": {
+    "value": true,
+    "source": "repo_evidence",
+    "evidence": "项目处理 Cookie/SToken/云游戏 Token/SMTP 密码",
+    "reason": "项目处理 Cookie/SToken/云游戏 Token/SMTP 密码"
+  },
+  "uses_agents_constraints": {
+    "value": true,
+    "source": "repo_evidence",
+    "evidence": "AGENTS.md 使用 CONSTRAINTS 约束区",
+    "reason": "AGENTS.md 使用 CONSTRAINTS 约束区"
+  },
+  "uses_ci_or_release": {
+    "value": true,
+    "source": "repo_evidence",
+    "evidence": "新增 GitHub Actions test workflow",
+    "reason": "新增 GitHub Actions test workflow"
+  },
+  "uses_git": {
+    "value": true,
+    "source": "repo_evidence",
+    "evidence": "项目是 git 仓库并使用远端 fork 协作",
+    "reason": "项目是 git 仓库并使用远端 fork 协作"
+  }
+}

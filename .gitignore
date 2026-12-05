@@ -152,3 +152,8 @@ yaml/
 
 # Nix 编译输出
 result/
+
+# Web service runtime data
+data/
+*.db
+*.db-journal
