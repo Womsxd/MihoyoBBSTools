@@ -187,7 +187,7 @@ class NotificationSettingsOut(BaseModel):
 
 
 class QrLoginCreateIn(BaseModel):
-    flow: Literal["app", "web"] = "app"
+    flow: Literal["app", "app_bbs", "web"] = "app_bbs"
 
 
 class QrLoginCreateOut(BaseModel):

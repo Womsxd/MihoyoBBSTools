@@ -25,6 +25,17 @@ def test_create_app_qr_uses_ticket_and_url():
     assert result == {'ok': True, 'ticket': 'tk', 'qr_url': 'https://qr.example/x'}
 
 
+def test_create_app_bbs_qr_uses_bbs_identity_but_app_endpoint():
+    def handler(request):
+        assert '/app/createQRLogin' in str(request.url)
+        assert request.headers['x-rpc-app_id'] == 'bll8iq97cem8'
+        assert request.headers['x-rpc-client_type'] == '2'
+        assert request.headers['x-rpc-game_biz'] == 'bbs_cn'
+        return httpx.Response(200, json={'retcode': 0, 'data': {'ticket': 'tk', 'url': 'https://qr.example/x'}})
+    result = create_qr('app_bbs', 'device', mock_client(handler))
+    assert result['ok'] is True
+
+
 def test_query_qr_extracts_confirmed_inline_token_without_echoing_it():
     def handler(request):
         return httpx.Response(200, json={'retcode': 0, 'data': {'status': 'Confirmed', 'user_info': {'aid': '123'}, 'tokens': [{'token_type': 1, 'token': 'v2_secret'}]}})
