@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>管理员设置 - 米游社签到管理</title>
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=notify-1">
 </head>
 <body>
   <main class="shell">
@@ -116,11 +116,24 @@
             </div>
           </section>
         </div>
+        <section class="card">
+          <div class="section-title">
+            <h2>通知发送记录</h2>
+            <button type="button" id="refreshNotificationEvents" class="secondary">刷新</button>
+          </div>
+          <p class="muted">展示最近的失败、验证码、凭据失效和测试/系统通知投递结果。</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>时间</th><th>账号</th><th>事件</th><th>收件人</th><th>状态</th><th>错误</th></tr></thead>
+              <tbody id="notificationEventRows"></tbody>
+            </table>
+          </div>
+        </section>
       </div>
     </section>
 
     <div id="toast" class="toast hidden"></div>
   </main>
-  <script src="/static/app.js" defer></script>
+  <script src="/static/app.js?v=notify-1" defer></script>
 </body>
 </html>
