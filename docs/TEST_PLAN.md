@@ -26,12 +26,20 @@
    - 用户失败邮件路由；
    - 管理员同步通知开关；
    - 邮件内容不含秘密。
+5. `tests/test_qr_login.py`
+   - QR 创建/确认状态解析；
+   - SToken V2 exchange 补齐 LToken/CookieToken；
+   - 确认后自动建号且不 echo secret；
+   - App-BBS 通道使用 BBS 产品身份但仍走 app endpoint。
+6. 并发/事务回归
+   - 手动触发签到不会因为请求连接与 runner 连接嵌套初始化 SQLite 而死锁；
+   - legacy `clear_stoken()` 产生的空 stuid/mid 不会回写覆盖 Web 凭据。
 
 ## 需要人工/真实环境验证的场景
 
-- 米游社 App 扫码登录闭环。
-- SToken 换 LToken/CookieToken 的真实接口行为。
-- 真实账号签到、验证码触发和凭据刷新回写。
+- 米游社 App 扫码登录闭环：2026-12-05 已用真实 App 验证，App-BBS 通道成功。
+- SToken 换 LToken/CookieToken 的真实接口行为：2026-12-05 已验证成功。
+- 真实账号签到：2026-12-05 已验证完整手动签到 `success`；验证码触发和凭据刷新回写仍未覆盖。
 - 真实 SMTP 服务发送邮件。
 - HTTPS 反向代理部署后的 session cookie 行为。
 

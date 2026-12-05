@@ -2,7 +2,7 @@
 
 ## 当前阶段
 
-- 阶段：阶段 1 MVP 已合入主干；下一阶段是真实签到/SMTP 验证与扫码登录 PoC。
+- 阶段：阶段 1 MVP 已合入主干；阶段 2 扫码登录核心闭环已用真实账号验证成功；下一阶段是真实 SMTP、自动调度或云游戏 Token 辅助。
 - 当前开发分支：尚未创建；新工作应从 `master` 切短期分支。
 - 主干分支：`master`。
 - 本文件只记录仓库/人工控制状态和带时间戳的历史验证观察；CI、远端分支保护、open PR 等外部可变事实需要现场查询。
@@ -29,18 +29,20 @@
   - SMTP 测试邮件接口；
   - 串行 legacy 签到执行适配；
   - 原生 HTML/CSS/JS 管理界面。
-- 新增 pytest 覆盖加密、API、凭据映射和通知路由。
+- 新增 pytest 覆盖加密、API、凭据映射、通知路由、QR 登录、V2 exchange、SQLite 并发回归和 legacy 凭据回写保护。
 - 新增治理与安全文档骨架。
 
 ## 验证快照（本地历史观察，不代表 CI 当前状态）
 
 时间：2026-12-05，本机 Windows 工作区。
 
-- `uv run pytest`：17 passed。
+- `uv run pytest`：25 passed。
 - `uv run python -m compileall -q mhy_web`：通过。
 - `node --check mhy_web/static/app.js`：通过。
 - `uv run python scripts/check_secrets.py`：通过。
 - 浏览器 smoke test：登录页可渲染；管理员登录后能看到“管理员设置”入口，`/` 签到页不显示 SMTP/管理员通知；创建普通用户后，普通用户会被带回签到页且看不到管理员入口。早期 smoke test 用假凭据创建账号成功，列表只显示凭据状态，不显示秘密明文。
+- 真实扫码 smoke test：第一次 HYPContainer 通道 confirmed 且能换票，但 BBS 社区签到稳定 `-100`；第二次 App-BBS 通道 confirmed 后，BBS 签到单接口 `retcode=0`，账号 2 完整手动签到运行记录为 `success`。
+- 秘密落库检查：真实扫码后的 Cookie/SToken 均以 `enc:v1:` 保存；数据库原始字节和运行记录输出中未发现被跟踪的秘密明文。
 
 远端历史观察（2026-12-05，可能随后变化，复检需现场查询）：
 
@@ -49,14 +51,12 @@
 
 ## 未完成/风险
 
-- 尚未用真实米游社账号执行扫码登录或真实签到。
-- 扫码登录 API 尚未实现，属于阶段 2。
 - legacy 临时 YAML 在执行期间仍有明文短时间落盘，详见 [SECURITY](../SECURITY.md)。
 - SMTP 尚未连接真实邮件服务验证。
 - `docs/GOVERNANCE_COVERAGE.json` 仍是未完成的机器审核骨架，不应解释为治理覆盖已完成。
 
 ## 下一步
 
-1. 用真实但可控的账号验证一次手动签到和失败通知。
-2. 开始阶段 2 扫码登录 PoC。
-3. 在真实验证后决定是否把 legacy 临时 YAML 风险列为阶段 2 阻断项。
+1. 用真实 SMTP 服务验证用户失败邮件和管理员同步通知。
+2. 决定下一阶段优先做自动调度、legacy 执行上下文重构，还是云游戏 Token 辅助。
+3. 评估是否清理本地 smoke test 中第一次 HYPContainer 通道创建的重复账号；该账号只存在于本地开发数据库，不属于仓库代码。

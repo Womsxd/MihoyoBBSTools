@@ -156,15 +156,17 @@ cloud_games:
 - App 通道生成的 URL 带 `token_types=1`，目标是获取 SToken；
 - Web 通道生成的 URL 带 `token_types=4`，主要获取 CookieToken/LToken 类 Web 凭据。
 
-推荐策略：
+推荐策略（已按 2026-12-05 真实验证修正）：
 
-1. 优先使用 App 通道；
+1. 优先使用 **App-BBS 产品身份**的 App 通道，而不是任意 App 通道；
 2. 用户扫码并确认后，从 `tokens` 或响应 Cookie 中提取凭据；
-3. 如果拿到 v2 SToken 和 mid，调用上游已有的 V2 exchange 逻辑补齐 LToken 和 CookieToken；
-4. 如果 App 通道失败，再退回 Web 通道；
+3. 如果拿到 v2 SToken 和 mid，调用 V2 exchange 逻辑补齐 LToken 和 CookieToken；
+4. 如果 App-BBS 通道失败，再退回 Web 通道；
 5. Web 通道可以作为签到凭据，但可能没有 SToken，续期能力较弱，需要在 UI 中明确提示。
 
-需要注意：本调研没有使用真实账号完成扫码确认，因此 fork 后第一优先级应该用真实账号验证完整闭环。
+真实验证补充：早期参考实现使用的 HYPContainer App 身份（`ddxf5dufpuyo` / client_type `3`）可以签发形式上有效的 SToken，也能通过 passport exchange 和 `getActionTicketBySToken`，但该 token 在米游社 BBS 社区签到接口稳定返回 `-100`。改用米游社 BBS 产品身份（`bll8iq97cem8` / client_type `2` / `bbs_cn`）创建扫码会话后，同一真实账号的 BBS 签到接口返回 `retcode=0`，完整手动签到成功。因此“App 通道”必须进一步区分产品受众，不能只看 QR confirmed。
+
+需要注意：调研阶段未完成真实账号扫码确认；上述修正来自 fork 内 2026-12-05 的真实 smoke test。
 
 ### 3.3 反向代理登录可行但不推荐作为首选
 
