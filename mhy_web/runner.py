@@ -107,8 +107,10 @@ def _persist_refreshed_credentials(conn: sqlite3.Connection, box: SecretBox, acc
     if account_cfg.get("stoken") and account_cfg.get("stoken") != "StokenError":
         updates["stoken_enc"] = box.encrypt_secret(str(account_cfg["stoken"])) or ""
     for key in ("stuid", "mid"):
-        if account_cfg.get(key) is not None:
-            updates[key] = str(account_cfg.get(key) or "")
+        # legacy clear_stoken() mutates these fields to empty strings after a failure;
+        # never persist that destructive cleanup over the web credential store.
+        if account_cfg.get(key):
+            updates[key] = str(account_cfg[key])
     if not updates:
         return False
     assignments = ", ".join(f"{key} = ?" for key in updates)
