@@ -260,6 +260,17 @@ def test_edit_credential_guard_markup_and_script(client: TestClient):
     assert "确认更改凭据" in response.text
     assert "未勾选时，凭据字段保持当前设置" in response.text
     assert "当前 App 通道内部使用 App-BBS 产品身份" in response.text
+    assert "方式一：扫码授权添加（推荐）" in response.text
+    assert "方式二：手动填写凭据" in response.text
+    assert "如果你不清楚如何填写 Cookie、SToken 或云游戏 Token" in response.text
+    assert "如果你不清楚此处的用处，请忽略此处，无需修改" in response.text
+    assert "国服游戏签到总开关" in response.text
+    assert "国际服游戏签到总开关" in response.text
+    assert "国服云游戏总开关" in response.text
+    assert "国际服云游戏总开关" in response.text
+    assert "独立网页活动模块" in response.text
+    assert "task-tree" in response.text
+    assert "不表示所有游戏都会签到" in response.text
 
     app_js = (Path(__file__).parents[1] / "mhy_web" / "static" / "app.js").read_text(encoding="utf-8")
     assert "确定要编辑这个账号吗？" in app_js

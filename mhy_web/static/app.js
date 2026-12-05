@@ -146,6 +146,19 @@ function valueOrUndefined(id) {
   return value === '' ? undefined : value;
 }
 
+const TASK_GROUPS = {
+  taskCn: ['cnGenshin','cnHonkai2','cnHonkai3rd','cnTears','cnHonkaiSr','cnZzz','cnPlanet'],
+  taskOs: ['osGenshin','osHonkai3rd','osTears','osHonkaiSr','osZzz','osPlanet'],
+  cloudCn: ['cloudCnGenshin','cloudCnZzz'],
+  cloudOs: ['cloudOsGenshin'],
+};
+
+function syncTaskGroupState() {
+  Object.entries(TASK_GROUPS).forEach(([parent, children]) => {
+    children.forEach((id) => { $(id).disabled = !checked(parent); });
+  });
+}
+
 function buildTaskConfig() {
   return {
     mihoyobbs: {enable: checked('taskBbs'), checkin: checked('taskBbs'), checkin_list: [5, 2]},
@@ -194,6 +207,7 @@ function setCredentialInputsEnabled(enabled) {
 function setCredentialEditMode(editing) {
   if (!$('credentialLockPanel')) return;
   $('credentialLockPanel').classList.toggle('hidden', !editing);
+  if ($('scanAddPanel')) $('scanAddPanel').classList.toggle('hidden', editing);
   $('confirmCredentialChange').checked = false;
   setCredentialInputsEnabled(!editing);
 }
@@ -219,6 +233,7 @@ function buildCredentials() {
 function resetAccountForm() {
   $('accountForm').reset();
   $('accountId').value = '';
+  if ($('qrPanel')) $('qrPanel').classList.add('hidden');
   setCredentialEditMode(false);
   $('accountFormTitle').textContent = '添加账号';
   $('accountEnabled').checked = true;
@@ -228,6 +243,7 @@ function resetAccountForm() {
   $('notifyFailure').checked = true;
   $('notifyCaptcha').checked = true;
   $('notifyCredential').checked = true;
+  syncTaskGroupState();
 }
 
 function fillAccountForm(account) {
@@ -267,6 +283,7 @@ function fillAccountForm(account) {
   setChecked('cloudOs', task.cloud_games?.os?.enable);
   setChecked('cloudOsGenshin', task.cloud_games?.os?.genshin?.enable);
   setChecked('webActivity', task.web_activity?.enable);
+  syncTaskGroupState();
 }
 
 window.editAccount = function editAccount(id) {
@@ -378,7 +395,9 @@ async function pollQr(id) {
     $('qrStatus').textContent = `状态：${data.status}${data.uid ? '，UID：' + data.uid : ''}`;
     if (data.status === 'confirmed') {
       clearInterval(qrTimer); qrTimer = null;
-      toast('扫码已确认，账号已自动绑定。', 'success');
+      toast('扫码已确认，账号已按当前展示名自动绑定。', 'success');
+      resetAccountForm();
+      loadAccounts();
     } else if (['expired','error'].includes(data.status)) {
       clearInterval(qrTimer); qrTimer = null;
     }
@@ -408,7 +427,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if ($('createQrBtn')) $('createQrBtn').addEventListener('click', async () => {
     try {
-      const data = await api('/api/auth/mihoyo/qr', {method: 'POST', body: JSON.stringify({flow: $('qrFlow').value})});
+      const displayName = $('displayName').value.trim();
+      if (!displayName) { toast('请先填写展示名，再生成扫码授权二维码。', 'error'); return; }
+      const data = await api('/api/auth/mihoyo/qr', {method: 'POST', body: JSON.stringify({flow: $('qrFlow').value, display_name: displayName})});
       $('qrImage').src = `/api/auth/mihoyo/qr/${data.session_id}/image`;
       $('qrPanel').classList.remove('hidden');
       $('qrStatus').textContent = '状态：created，请使用米游社 App 扫码';
@@ -421,6 +442,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if ($('confirmCredentialChange')) $('confirmCredentialChange').addEventListener('change', () => {
     setCredentialInputsEnabled(checked('confirmCredentialChange'));
   });
+  Object.keys(TASK_GROUPS).forEach((id) => { if ($(id)) $(id).addEventListener('change', syncTaskGroupState); });
 
   if ($('accountForm')) $('accountForm').addEventListener('submit', async (event) => {
     event.preventDefault();
