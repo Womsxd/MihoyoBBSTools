@@ -13,7 +13,7 @@ uv run uvicorn --factory mhy_web.main:create_app --host 127.0.0.1 --port 8000
 
 - `MHY_ENV=production`。
 - 必须配置 `MHY_SECRET_KEY`；缺失时服务拒绝启动。
-- 必须配置强 `MHY_ADMIN_PASSWORD`。
+- 必须配置强 `MHY_ADMIN_PASSWORD`；它用于无管理员时 bootstrap 初始管理员。首次登录后应在 `/admin` 中创建受控用户并评估是否轮换初始密码。
 - 使用 HTTPS 反向代理；session cookie 在生产模式标记为 HTTPS only。
 - `data/mhy.db` 与密钥分开备份。
 - 仅向熟人社群开放，建议使用 VPN、IP allowlist 或反向代理认证进一步收敛访问面。

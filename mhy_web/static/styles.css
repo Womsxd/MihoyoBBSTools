@@ -8,7 +8,13 @@
 * { box-sizing: border-box; }
 body { margin: 0; }
 .shell { max-width: 1440px; margin: 0 auto; padding: 24px; }
-.topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 20px; }
+.topbar > div:first-child { flex: 1; }
+.topnav { display: flex; gap: 8px; }
+.topnav a { color: #475569; text-decoration: none; padding: 8px 12px; border-radius: 8px; font-weight: 650; }
+.topnav a.active, .topnav a:hover { background: #dbeafe; color: #1d4ed8; }
+.session-tools { display: flex; align-items: center; gap: 8px; }
+.muted { color: #64748b; font-size: 13px; margin: -8px 0 14px; }
 h1 { margin: 0 0 6px; font-size: 28px; }
 h2 { margin: 0 0 16px; font-size: 20px; }
 p { margin: 0; color: #64748b; }

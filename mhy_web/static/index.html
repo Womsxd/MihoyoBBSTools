@@ -13,7 +13,14 @@
         <h1>米游社签到管理</h1>
         <p>熟人社群版 · 凭据加密存储 · 手动签到</p>
       </div>
-      <button id="logoutBtn" class="secondary hidden">退出登录</button>
+      <nav id="mainNav" class="topnav hidden" aria-label="主导航">
+        <a href="/" id="navSignin">签到管理</a>
+        <a href="/admin" id="navAdmin" class="hidden">管理员设置</a>
+      </nav>
+      <div class="session-tools">
+        <span id="sessionBadge" class="badge off hidden"></span>
+        <button id="logoutBtn" class="secondary hidden">退出登录</button>
+      </div>
     </header>
 
     <section id="loginPanel" class="card narrow hidden">
@@ -30,170 +37,134 @@
     </section>
 
     <section id="appPanel" class="hidden">
-      <div class="grid two">
-        <section class="card">
-          <div class="section-title">
-            <h2>账号列表</h2>
-            <button id="refreshBtn" class="secondary">刷新</button>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>展示名</th>
-                  <th>凭据</th>
-                  <th>最近状态</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody id="accountRows"></tbody>
-            </table>
-          </div>
-        </section>
-
-        <section class="card">
-          <h2 id="accountFormTitle">添加账号</h2>
-          <form id="accountForm">
-            <input type="hidden" id="accountId">
-            <div class="grid two compact">
-              <label>展示名
-                <input id="displayName" required maxlength="80" placeholder="例如：小明">
-              </label>
-              <label class="checkline">
-                <input id="accountEnabled" type="checkbox" checked> 启用签到
-              </label>
+      <div id="signinView">
+        <div class="grid two">
+          <section class="card">
+            <div class="section-title">
+              <h2>账号列表</h2>
+              <button id="refreshBtn" class="secondary">刷新</button>
             </div>
-
-            <details open>
-              <summary>米游社国服凭据</summary>
-              <div class="grid two compact">
-                <label>UID / ltuid
-                  <input id="uid" autocomplete="off">
-                </label>
-                <label>stuid
-                  <input id="stuid" autocomplete="off">
-                </label>
-                <label>mid
-                  <input id="mid" autocomplete="off">
-                </label>
-                <label>SToken
-                  <input id="stoken" autocomplete="off" placeholder="编辑时留空表示不修改">
-                </label>
-              </div>
-              <label>国服 Cookie
-                <textarea id="cnCookie" rows="3" autocomplete="off" placeholder="编辑时留空表示不修改"></textarea>
-              </label>
-            </details>
-
-            <details>
-              <summary>国际服与云游戏凭据</summary>
-              <label>HoYoLAB Cookie
-                <textarea id="osCookie" rows="2" autocomplete="off" placeholder="编辑时留空表示不修改"></textarea>
-              </label>
-              <div class="grid three compact">
-                <label>国服云原神 Token
-                  <input id="cloudGenshinCn" autocomplete="off">
-                </label>
-                <label>国服云绝区零 Token
-                  <input id="cloudZzzCn" autocomplete="off">
-                </label>
-                <label>国际服云原神 Token
-                  <input id="cloudGenshinOs" autocomplete="off">
-                </label>
-              </div>
-            </details>
-
-            <details open>
-              <summary>签到内容</summary>
-              <div class="checks">
-                <label><input type="checkbox" id="taskBbs" checked> 米游社社区签到</label>
-                <label><input type="checkbox" id="taskCn" checked> 国服游戏签到</label>
-                <label><input type="checkbox" id="cnGenshin" checked> 原神（国服）</label>
-                <label><input type="checkbox" id="cnHonkai2"> 崩坏 2</label>
-                <label><input type="checkbox" id="cnHonkai3rd"> 崩坏 3</label>
-                <label><input type="checkbox" id="cnTears"> 未定事件簿</label>
-                <label><input type="checkbox" id="cnHonkaiSr"> 星穹铁道（国服）</label>
-                <label><input type="checkbox" id="cnZzz"> 绝区零（国服）</label>
-                <label><input type="checkbox" id="cnPlanet"> 星布谷地（国服）</label>
-                <label><input type="checkbox" id="taskOs"> 国际服游戏签到</label>
-                <label><input type="checkbox" id="osGenshin"> 原神（国际服）</label>
-                <label><input type="checkbox" id="osHonkai3rd"> 崩坏 3（国际服）</label>
-                <label><input type="checkbox" id="osTears"> 未定事件簿（国际服）</label>
-                <label><input type="checkbox" id="osHonkaiSr"> 星穹铁道（国际服）</label>
-                <label><input type="checkbox" id="osZzz"> 绝区零（国际服）</label>
-                <label><input type="checkbox" id="osPlanet"> 星布谷地（国际服）</label>
-                <label><input type="checkbox" id="cloudCn"> 国服云游戏</label>
-                <label><input type="checkbox" id="cloudCnGenshin"> 云原神（国服）</label>
-                <label><input type="checkbox" id="cloudCnZzz"> 云绝区零</label>
-                <label><input type="checkbox" id="cloudOs"> 国际服云游戏</label>
-                <label><input type="checkbox" id="cloudOsGenshin"> 云原神（国际服）</label>
-                <label><input type="checkbox" id="webActivity"> 网页活动</label>
-              </div>
-            </details>
-
-            <details>
-              <summary>失败邮件通知</summary>
-              <div class="grid two compact">
-                <label class="checkline"><input id="notifyEnabled" type="checkbox"> 启用用户邮件通知</label>
-                <label>通知邮箱
-                  <input id="notifyEmail" type="email" placeholder="user@example.com">
-                </label>
-              </div>
-              <div class="checks">
-                <label><input type="checkbox" id="notifyFailure" checked> 失败时通知</label>
-                <label><input type="checkbox" id="notifyCaptcha" checked> 验证码时通知</label>
-                <label><input type="checkbox" id="notifyCredential" checked> 凭据失效时通知</label>
-                <label><input type="checkbox" id="notifySuccess"> 成功时也通知</label>
-              </div>
-            </details>
-
-            <div class="actions">
-              <button type="submit">保存账号</button>
-              <button type="button" id="resetAccountForm" class="secondary">清空/新增</button>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>展示名</th>
+                    <th>凭据</th>
+                    <th>最近状态</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="accountRows"></tbody>
+              </table>
             </div>
-          </form>
-        </section>
+          </section>
+
+          <section class="card">
+            <h2 id="accountFormTitle">添加账号</h2>
+            <form id="accountForm">
+              <input type="hidden" id="accountId">
+              <div class="grid two compact">
+                <label>展示名
+                  <input id="displayName" required maxlength="80" placeholder="例如：小明">
+                </label>
+                <label class="checkline">
+                  <input id="accountEnabled" type="checkbox" checked> 启用签到
+                </label>
+              </div>
+
+              <details open>
+                <summary>米游社国服凭据</summary>
+                <div class="grid two compact">
+                  <label>UID / ltuid
+                    <input id="uid" autocomplete="off">
+                  </label>
+                  <label>stuid
+                    <input id="stuid" autocomplete="off">
+                  </label>
+                  <label>mid
+                    <input id="mid" autocomplete="off">
+                  </label>
+                  <label>SToken
+                    <input id="stoken" autocomplete="off" placeholder="编辑时留空表示不修改">
+                  </label>
+                </div>
+                <label>国服 Cookie
+                  <textarea id="cnCookie" rows="3" autocomplete="off" placeholder="编辑时留空表示不修改"></textarea>
+                </label>
+              </details>
+
+              <details>
+                <summary>国际服与云游戏凭据</summary>
+                <label>HoYoLAB Cookie
+                  <textarea id="osCookie" rows="2" autocomplete="off" placeholder="编辑时留空表示不修改"></textarea>
+                </label>
+                <div class="grid three compact">
+                  <label>国服云原神 Token
+                    <input id="cloudGenshinCn" autocomplete="off">
+                  </label>
+                  <label>国服云绝区零 Token
+                    <input id="cloudZzzCn" autocomplete="off">
+                  </label>
+                  <label>国际服云原神 Token
+                    <input id="cloudGenshinOs" autocomplete="off">
+                  </label>
+                </div>
+              </details>
+
+              <details open>
+                <summary>签到内容</summary>
+                <div class="checks">
+                  <label><input type="checkbox" id="taskBbs" checked> 米游社社区签到</label>
+                  <label><input type="checkbox" id="taskCn" checked> 国服游戏签到</label>
+                  <label><input type="checkbox" id="cnGenshin" checked> 原神（国服）</label>
+                  <label><input type="checkbox" id="cnHonkai2"> 崩坏 2</label>
+                  <label><input type="checkbox" id="cnHonkai3rd"> 崩坏 3</label>
+                  <label><input type="checkbox" id="cnTears"> 未定事件簿</label>
+                  <label><input type="checkbox" id="cnHonkaiSr"> 星穹铁道（国服）</label>
+                  <label><input type="checkbox" id="cnZzz"> 绝区零（国服）</label>
+                  <label><input type="checkbox" id="cnPlanet"> 星布谷地（国服）</label>
+                  <label><input type="checkbox" id="taskOs"> 国际服游戏签到</label>
+                  <label><input type="checkbox" id="osGenshin"> 原神（国际服）</label>
+                  <label><input type="checkbox" id="osHonkai3rd"> 崩坏 3（国际服）</label>
+                  <label><input type="checkbox" id="osTears"> 未定事件簿（国际服）</label>
+                  <label><input type="checkbox" id="osHonkaiSr"> 星穹铁道（国际服）</label>
+                  <label><input type="checkbox" id="osZzz"> 绝区零（国际服）</label>
+                  <label><input type="checkbox" id="osPlanet"> 星布谷地（国际服）</label>
+                  <label><input type="checkbox" id="cloudCn"> 国服云游戏</label>
+                  <label><input type="checkbox" id="cloudCnGenshin"> 云原神（国服）</label>
+                  <label><input type="checkbox" id="cloudCnZzz"> 云绝区零</label>
+                  <label><input type="checkbox" id="cloudOs"> 国际服云游戏</label>
+                  <label><input type="checkbox" id="cloudOsGenshin"> 云原神（国际服）</label>
+                  <label><input type="checkbox" id="webActivity"> 网页活动</label>
+                </div>
+              </details>
+
+              <details>
+                <summary>失败邮件通知</summary>
+                <div class="grid two compact">
+                  <label class="checkline"><input id="notifyEnabled" type="checkbox"> 启用用户邮件通知</label>
+                  <label>通知邮箱
+                    <input id="notifyEmail" type="email" placeholder="user@example.com">
+                  </label>
+                </div>
+                <div class="checks">
+                  <label><input type="checkbox" id="notifyFailure" checked> 失败时通知</label>
+                  <label><input type="checkbox" id="notifyCaptcha" checked> 验证码时通知</label>
+                  <label><input type="checkbox" id="notifyCredential" checked> 凭据失效时通知</label>
+                  <label><input type="checkbox" id="notifySuccess"> 成功时也通知</label>
+                </div>
+              </details>
+
+              <div class="actions">
+                <button type="submit">保存账号</button>
+                <button type="button" id="resetAccountForm" class="secondary">清空/新增</button>
+              </div>
+            </form>
+          </section>
+        </div>
       </div>
 
-      <section class="card">
-        <h2>SMTP 与管理员通知</h2>
-        <form id="notificationForm" class="grid three compact">
-          <label>SMTP Host
-            <input id="smtpHost" placeholder="smtp.example.com">
-          </label>
-          <label>端口
-            <input id="smtpPort" type="number" value="465" min="1" max="65535">
-          </label>
-          <label>用户名
-            <input id="smtpUsername">
-          </label>
-          <label>密码/授权码
-            <input id="smtpPassword" type="password" placeholder="留空表示不修改">
-          </label>
-          <label>发件人
-            <input id="smtpFrom" placeholder="bot@example.com">
-          </label>
-          <label class="checkline"><input id="smtpUseTls" type="checkbox" checked> 启用 TLS/SSL</label>
-          <label class="checkline"><input id="adminNotifyEnabled" type="checkbox"> 同步通知管理员</label>
-          <label>管理员邮箱
-            <input id="adminNotifyEmail" type="email">
-          </label>
-          <label>限流分钟数
-            <input id="rateLimitMinutes" type="number" value="360" min="1" max="10080">
-          </label>
-          <label class="checkline"><input id="adminNotifyFailure" type="checkbox" checked> 失败同步</label>
-          <label class="checkline"><input id="adminNotifyCaptcha" type="checkbox" checked> 验证码同步</label>
-          <label class="checkline"><input id="adminNotifyCredential" type="checkbox" checked> 凭据失效同步</label>
-          <label class="checkline"><input id="adminNotifyDigest" type="checkbox"> 每日摘要（预留）</label>
-          <label>测试收件人
-            <input id="testRecipient" type="email">
-          </label>
-          <div class="actions span-all">
-            <button type="submit">保存通知设置</button>
-            <button type="button" id="sendTestEmail" class="secondary">发送测试邮件</button>
-          </div>
-        </form>
-      </section>
+
     </section>
 
     <div id="toast" class="toast hidden"></div>

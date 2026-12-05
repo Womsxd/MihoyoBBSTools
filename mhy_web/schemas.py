@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -55,6 +55,29 @@ class LoginIn(BaseModel):
 class LoginOut(BaseModel):
     ok: bool
     csrf_token: str | None = None
+    role: Literal["admin", "user"] | None = None
+
+
+class WebUserCreateIn(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=8, max_length=256)
+    role: Literal["admin", "user"] = "user"
+
+
+class WebUserPatchIn(BaseModel):
+    password: str | None = Field(default=None, min_length=8, max_length=256)
+    role: Literal["admin", "user"] | None = None
+    enabled: bool | None = None
+
+
+class WebUserOut(BaseModel):
+    id: int
+    username: str
+    role: Literal["admin", "user"]
+    enabled: bool
+    created_at: str
+    updated_at: str
+    last_login_at: str | None
 
 
 class CredentialsIn(BaseModel):

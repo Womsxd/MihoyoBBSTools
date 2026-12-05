@@ -20,12 +20,12 @@
 - 安装并链接 `ai-project-discovery`、`agents-md-authoring`、`author-drift-guard`、`ai-signature-guard` 到多个 agent 技能目录。
 - fork 已通过 SSH clone，本地仓库身份已配置。
 - 新增 `mhy_web/` FastAPI MVP：
-  - 共享登录 session；
+  - 管理员/用户两层登录 session；
   - CSRF 写保护；
   - 账号 CRUD；
   - 凭据加密落库；
   - 任务勾选配置；
-  - 通知设置；
+  - 独立 `/admin` 管理员页中的 SMTP/管理员通知设置；
   - SMTP 测试邮件接口；
   - 串行 legacy 签到执行适配；
   - 原生 HTML/CSS/JS 管理界面。
@@ -36,11 +36,11 @@
 
 时间：2026-12-05，本机 Windows 工作区。
 
-- `uv run pytest`：11 passed。
+- `uv run pytest`：17 passed。
 - `uv run python -m compileall -q mhy_web`：通过。
 - `node --check mhy_web/static/app.js`：通过。
 - `uv run python scripts/check_secrets.py`：通过。
-- 浏览器 smoke test：登录页可渲染；使用开发密码登录后账号列表和表单可渲染；用假凭据创建“界面测试”账号成功，列表只显示凭据状态，不显示秘密明文。
+- 浏览器 smoke test：登录页可渲染；管理员登录后能看到“管理员设置”入口，`/` 签到页不显示 SMTP/管理员通知；创建普通用户后，普通用户会被带回签到页且看不到管理员入口。早期 smoke test 用假凭据创建账号成功，列表只显示凭据状态，不显示秘密明文。
 
 远端历史观察（2026-12-05，可能随后变化，复检需现场查询）：
 

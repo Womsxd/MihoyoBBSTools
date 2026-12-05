@@ -24,7 +24,7 @@ uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_
 ```bash
 MHY_SECRET_KEY=<生成的 Fernet key>
 MHY_ADMIN_USERNAME=admin
-MHY_ADMIN_PASSWORD=<强密码>
+MHY_ADMIN_PASSWORD=<初始管理员强密码>
 MHY_ENV=development
 MHY_DATABASE_PATH=./data/mhy.db
 ```
@@ -35,7 +35,7 @@ MHY_DATABASE_PATH=./data/mhy.db
 uv run uvicorn --factory mhy_web.main:create_app --host 127.0.0.1 --port 8000 --reload
 ```
 
-访问：<http://127.0.0.1:8000/>
+访问：<http://127.0.0.1:8000/>。首次启动会在没有任何管理员时用环境变量创建 bootstrap 管理员；登录后可在 <http://127.0.0.1:8000/admin> 创建普通用户或额外管理员。
 
 生产环境不要使用 `--reload`，并必须通过 HTTPS 反向代理暴露服务。
 

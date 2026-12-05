@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>管理员设置 - 米游社签到管理</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div>
+        <h1>管理员设置</h1>
+        <p>SMTP、管理员通知和登录用户管理</p>
+      </div>
+      <nav id="mainNav" class="topnav hidden" aria-label="主导航">
+        <a href="/" id="navSignin">签到管理</a>
+        <a href="/admin" id="navAdmin" class="hidden">管理员设置</a>
+      </nav>
+      <div class="session-tools">
+        <span id="sessionBadge" class="badge off hidden"></span>
+        <button id="logoutBtn" class="secondary hidden">退出登录</button>
+      </div>
+    </header>
+
+    <section id="loginPanel" class="card narrow hidden">
+      <h2>登录</h2>
+      <form id="loginForm">
+        <label>用户名
+          <input id="loginUsername" autocomplete="username" required>
+        </label>
+        <label>密码
+          <input id="loginPassword" type="password" autocomplete="current-password" required>
+        </label>
+        <button type="submit">登录</button>
+      </form>
+    </section>
+
+    <section id="appPanel" class="hidden">
+      <div id="adminView" class="hidden">
+        <div class="grid two">
+          <section class="card">
+            <h2>SMTP 与管理员通知</h2>
+            <p class="muted">仅管理员可见和修改；普通用户只能配置自己账号的通知邮箱。</p>
+            <form id="notificationForm" class="grid two compact">
+              <label>SMTP Host
+                <input id="smtpHost" placeholder="smtp.example.com">
+              </label>
+              <label>端口
+                <input id="smtpPort" type="number" value="465" min="1" max="65535">
+              </label>
+              <label>用户名
+                <input id="smtpUsername">
+              </label>
+              <label>密码/授权码
+                <input id="smtpPassword" type="password" placeholder="留空表示不修改">
+              </label>
+              <label>发件人
+                <input id="smtpFrom" placeholder="bot@example.com">
+              </label>
+              <label class="checkline"><input id="smtpUseTls" type="checkbox" checked> 启用 TLS/SSL</label>
+              <label class="checkline"><input id="adminNotifyEnabled" type="checkbox"> 同步通知管理员</label>
+              <label>管理员邮箱
+                <input id="adminNotifyEmail" type="email">
+              </label>
+              <label>限流分钟数
+                <input id="rateLimitMinutes" type="number" value="360" min="1" max="10080">
+              </label>
+              <label class="checkline"><input id="adminNotifyFailure" type="checkbox" checked> 失败同步</label>
+              <label class="checkline"><input id="adminNotifyCaptcha" type="checkbox" checked> 验证码同步</label>
+              <label class="checkline"><input id="adminNotifyCredential" type="checkbox" checked> 凭据失效同步</label>
+              <label class="checkline"><input id="adminNotifyDigest" type="checkbox"> 每日摘要（预留）</label>
+              <label>测试收件人
+                <input id="testRecipient" type="email">
+              </label>
+              <div class="actions span-all">
+                <button type="submit">保存通知设置</button>
+                <button type="button" id="sendTestEmail" class="secondary">发送测试邮件</button>
+              </div>
+            </form>
+          </section>
+
+          <section class="card">
+            <h2>登录用户管理</h2>
+            <p class="muted">管理员创建普通用户或额外管理员；不能禁用/降级最后一个启用的管理员。</p>
+            <form id="userForm" class="grid three compact">
+              <label>用户名
+                <input id="newUsername" required maxlength="64" autocomplete="off">
+              </label>
+              <label>初始密码
+                <input id="newUserPassword" type="password" required minlength="8" autocomplete="new-password">
+              </label>
+              <label>角色
+                <select id="newUserRole">
+                  <option value="user" selected>用户</option>
+                  <option value="admin">管理员</option>
+                </select>
+              </label>
+              <div class="actions span-all">
+                <button type="submit">创建登录用户</button>
+              </div>
+            </form>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>用户名</th>
+                    <th>角色</th>
+                    <th>状态</th>
+                    <th>最近登录</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="userRows"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <div id="toast" class="toast hidden"></div>
+  </main>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

@@ -32,14 +32,45 @@ def client(tmp_path: Path, key: str) -> TestClient:
     return TestClient(create_app(settings=settings, database_path=db_path))
 
 
-def login(client: TestClient) -> str:
-    response = client.post("/api/auth/login", json={"username": "admin", "password": "correct-horse"})
+def login(client: TestClient, username: str = "admin", password: str = "correct-horse") -> str:
+    response = client.post("/api/auth/login", json={"username": username, "password": password})
     assert response.status_code == 200
     return response.json()["csrf_token"]
 
 
+def logout(client: TestClient, csrf: str):
+    response = client.post("/api/auth/logout", headers={"X-CSRF-Token": csrf})
+    assert response.status_code == 200
+
+
+def create_user(client: TestClient, admin_csrf: str, username: str = "friend", password: str = "user-password-1") -> dict:
+    response = client.post(
+        "/api/admin/users",
+        json={"username": username, "password": password, "role": "user"},
+        headers={"X-CSRF-Token": admin_csrf},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
 def test_accounts_require_login(client: TestClient):
     assert client.get("/api/accounts").status_code == 401
+
+
+def test_signin_page_does_not_contain_admin_notification_markup(client: TestClient):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "SMTP 与管理员通知" not in response.text
+    assert "notificationForm" not in response.text
+    assert "userForm" not in response.text
+
+    assert client.get("/admin").status_code == 401
+    login(client)
+    admin_response = client.get("/admin")
+    assert admin_response.status_code == 200
+    assert "SMTP 与管理员通知" in admin_response.text
+    assert "notificationForm" in admin_response.text
+    assert "userForm" in admin_response.text
 
 
 def test_create_account_encrypts_credentials_and_never_echoes(client: TestClient, tmp_path: Path):
@@ -106,6 +137,83 @@ def test_notification_settings_encrypt_smtp_password(client: TestClient, tmp_pat
     raw = sqlite3.connect(tmp_path / "test.db").execute("select smtp_password_enc from notification_settings").fetchone()[0]
     assert raw.startswith("enc:v1:")
     assert "smtp-secret" not in raw
+
+
+def test_login_returns_admin_role_and_session_contains_role(client: TestClient):
+    csrf = login(client)
+    response = client.get("/api/auth/session")
+    assert response.status_code == 200
+    assert response.json()["role"] == "admin"
+    assert response.json()["csrf_token"] == csrf
+
+
+def test_admin_can_manage_web_users(client: TestClient):
+    admin_csrf = login(client)
+    created = create_user(client, admin_csrf)
+    assert created["username"] == "friend"
+    assert created["role"] == "user"
+    assert created["enabled"] is True
+    assert "password" not in created
+
+    users = client.get("/api/admin/users")
+    assert users.status_code == 200
+    assert {item["username"] for item in users.json()} == {"admin", "friend"}
+
+    patch = client.patch(
+        f"/api/admin/users/{created['id']}",
+        json={"enabled": False},
+        headers={"X-CSRF-Token": admin_csrf},
+    )
+    assert patch.status_code == 200
+    assert patch.json()["enabled"] is False
+
+
+def test_user_cannot_access_or_modify_notification_settings(client: TestClient):
+    admin_csrf = login(client)
+    create_user(client, admin_csrf)
+    logout(client, admin_csrf)
+
+    user_csrf = login(client, "friend", "user-password-1")
+    assert client.get("/admin").status_code == 403
+    assert client.get("/api/settings/notifications").status_code == 403
+    assert client.patch(
+        "/api/settings/notifications",
+        json={"smtp_host": "smtp.example.com"},
+        headers={"X-CSRF-Token": user_csrf},
+    ).status_code == 403
+    assert client.post(
+        "/api/settings/notifications/test",
+        json={"recipient": "user@example.com"},
+        headers={"X-CSRF-Token": user_csrf},
+    ).status_code == 403
+
+
+def test_user_can_still_use_signin_account_api(client: TestClient):
+    admin_csrf = login(client)
+    create_user(client, admin_csrf)
+    logout(client, admin_csrf)
+
+    user_csrf = login(client, "friend", "user-password-1")
+    response = client.post(
+        "/api/accounts/manual",
+        json={"display_name": "普通用户账号"},
+        headers={"X-CSRF-Token": user_csrf},
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["display_name"] == "普通用户账号"
+
+
+def test_last_enabled_admin_cannot_be_demoted_or_disabled(client: TestClient):
+    admin_csrf = login(client)
+    users = client.get("/api/admin/users").json()
+    admin_id = next(item["id"] for item in users if item["username"] == "admin")
+    for payload in ({"role": "user"}, {"enabled": False}):
+        response = client.patch(
+            f"/api/admin/users/{admin_id}",
+            json=payload,
+            headers={"X-CSRF-Token": admin_csrf},
+        )
+        assert response.status_code == 400
 
 
 def test_validate_credentials_returns_shape_checks_without_secret(client: TestClient):

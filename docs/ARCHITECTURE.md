@@ -5,7 +5,7 @@
 仓库同时包含两层：
 
 1. **legacy 签到 runtime**：上游遗留的扁平 Python 模块，例如 `main.py`、`gamecheckin.py`、`mihoyobbs.py`、`cloudgames.py`。
-2. **社区版 Web 服务**：`mhy_web/` 包，提供共享登录、账号管理、加密凭据、通知配置、串行执行适配和简单 Web UI。
+2. **社区版 Web 服务**：`mhy_web/` 包，提供管理员/用户两层登录、账号管理、加密凭据、管理员专用通知配置、串行执行适配和简单 Web UI。
 
 ## 模块边界
 
@@ -16,7 +16,8 @@ mhy_web/
   security.py      Fernet 加密、解密、脱敏
   db.py            SQLite schema 与连接
   repository.py    账号、通知设置、运行记录持久化
-  auth.py          共享登录 session 与 CSRF
+  auth.py          session、角色检查和 CSRF
+  users.py         Web 登录用户、密码哈希和 admin/user 角色
   notifier.py      SMTP 邮件发送与通知路由
   runner.py        legacy runtime 串行执行适配
   legacy_entry.py  子进程入口，把 legacy 结果转成结构化 JSON
