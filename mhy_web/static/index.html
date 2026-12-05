@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>米游社签到管理</title>
-  <link rel="stylesheet" href="/static/styles.css?v=edit-guard-1">
+  <link rel="stylesheet" href="/static/styles.css?v=add-ux-1">
 </head>
 <body>
   <main class="shell">
@@ -60,21 +60,6 @@
           </section>
 
           <section class="card">
-            <h2>扫码绑定米游社</h2>
-            <div class="grid two compact">
-              <label>通道
-                <select id="qrFlow"><option value="app_bbs">App（推荐，含 SToken）</option><option value="web">Web（兜底）</option></select>
-              </label>
-              <div class="actions"><button type="button" id="createQrBtn">生成二维码</button></div>
-            </div>
-            <p class="muted channel-note">当前 App 通道内部使用 App-BBS 产品身份；旧 HYPContainer 通道不再在 UI 提供。</p>
-            <div id="qrPanel" class="hidden">
-              <p class="muted" id="qrStatus">请使用米游社 App 扫码</p>
-              <img id="qrImage" class="qr-image" alt="米游社登录二维码">
-            </div>
-          </section>
-
-          <section class="card">
             <h2 id="accountFormTitle">添加账号</h2>
             <form id="accountForm">
               <input type="hidden" id="accountId">
@@ -87,9 +72,30 @@
                 </label>
               </div>
 
+              <div id="scanAddPanel" class="auth-method">
+                <h3>方式一：扫码授权添加（推荐）</h3>
+                <p class="method-hint">先填写上方“展示名”，再生成二维码；扫码确认后会使用该展示名自动创建账号，无需手动填写 Cookie 或 SToken。</p>
+                <div class="grid two compact">
+                  <label>通道
+                    <select id="qrFlow"><option value="app_bbs">App（推荐，含 SToken）</option><option value="web">Web（兜底）</option></select>
+                  </label>
+                  <div class="actions"><button type="button" id="createQrBtn">生成二维码</button></div>
+                </div>
+                <p class="muted channel-note">当前 App 通道内部使用 App-BBS 产品身份；旧 HYPContainer 通道不再在 UI 提供。</p>
+                <div id="qrPanel" class="hidden">
+                  <p class="muted" id="qrStatus">请使用米游社 App 扫码</p>
+                  <img id="qrImage" class="qr-image" alt="米游社登录二维码">
+                </div>
+              </div>
+
+              <div class="auth-method manual-method">
+                <h3>方式二：手动填写凭据</h3>
+                <p class="method-hint">如果你不清楚如何填写 Cookie、SToken 或云游戏 Token，建议使用上方“扫码授权添加”；不明白的字段不要填写，留空不会创建有效凭据。</p>
+              </div>
+
               <div id="credentialLockPanel" class="credential-lock hidden">
                 <label class="checkline"><input id="confirmCredentialChange" type="checkbox"> 确认更改凭据</label>
-                <p>未勾选时，凭据字段保持当前设置且不会提交修改；只有显式勾选后才能编辑凭据。</p>
+                <p>未勾选时，凭据字段保持当前设置且不会提交修改；只有显式勾选后才能编辑凭据。如果你不清楚此处的用处，请忽略此处，无需修改。</p>
               </div>
 
               <details open>
@@ -133,29 +139,56 @@
 
               <details open>
                 <summary>签到内容</summary>
-                <div class="checks">
-                  <label><input type="checkbox" id="taskBbs" checked> 米游社社区签到</label>
-                  <label><input type="checkbox" id="taskCn" checked> 国服游戏签到</label>
-                  <label><input type="checkbox" id="cnGenshin" checked> 原神（国服）</label>
-                  <label><input type="checkbox" id="cnHonkai2"> 崩坏 2</label>
-                  <label><input type="checkbox" id="cnHonkai3rd"> 崩坏 3</label>
-                  <label><input type="checkbox" id="cnTears"> 未定事件簿</label>
-                  <label><input type="checkbox" id="cnHonkaiSr"> 星穹铁道（国服）</label>
-                  <label><input type="checkbox" id="cnZzz"> 绝区零（国服）</label>
-                  <label><input type="checkbox" id="cnPlanet"> 星布谷地（国服）</label>
-                  <label><input type="checkbox" id="taskOs"> 国际服游戏签到</label>
-                  <label><input type="checkbox" id="osGenshin"> 原神（国际服）</label>
-                  <label><input type="checkbox" id="osHonkai3rd"> 崩坏 3（国际服）</label>
-                  <label><input type="checkbox" id="osTears"> 未定事件簿（国际服）</label>
-                  <label><input type="checkbox" id="osHonkaiSr"> 星穹铁道（国际服）</label>
-                  <label><input type="checkbox" id="osZzz"> 绝区零（国际服）</label>
-                  <label><input type="checkbox" id="osPlanet"> 星布谷地（国际服）</label>
-                  <label><input type="checkbox" id="cloudCn"> 国服云游戏</label>
-                  <label><input type="checkbox" id="cloudCnGenshin"> 云原神（国服）</label>
-                  <label><input type="checkbox" id="cloudCnZzz"> 云绝区零</label>
-                  <label><input type="checkbox" id="cloudOs"> 国际服云游戏</label>
-                  <label><input type="checkbox" id="cloudOsGenshin"> 云原神（国际服）</label>
-                  <label><input type="checkbox" id="webActivity"> 网页活动</label>
+                <p class="method-hint">“国服/国际服游戏签到总开关”只决定对应模块是否运行；具体签到哪些游戏由下方单个游戏勾选项决定，不表示所有游戏都会签到。</p>
+                <div class="task-tree">
+                  <div class="task-group">
+                    <label class="task-parent"><input type="checkbox" id="taskBbs" checked> 米游社社区签到</label>
+                    <p>独立社区模块，包含米游币社区任务。</p>
+                  </div>
+                  <div class="task-group">
+                    <label class="task-parent"><input type="checkbox" id="taskCn" checked> 国服游戏签到总开关</label>
+                    <p>只控制国服游戏模块是否运行；具体游戏由下面子项决定。</p>
+                    <div class="task-children">
+                      <label><input type="checkbox" id="cnGenshin" checked> 原神（国服）</label>
+                      <label><input type="checkbox" id="cnHonkai2"> 崩坏 2</label>
+                      <label><input type="checkbox" id="cnHonkai3rd"> 崩坏 3</label>
+                      <label><input type="checkbox" id="cnTears"> 未定事件簿（国服）</label>
+                      <label><input type="checkbox" id="cnHonkaiSr"> 星穹铁道（国服）</label>
+                      <label><input type="checkbox" id="cnZzz"> 绝区零（国服）</label>
+                      <label><input type="checkbox" id="cnPlanet"> 星布谷地（国服）</label>
+                    </div>
+                  </div>
+                  <div class="task-group">
+                    <label class="task-parent"><input type="checkbox" id="taskOs"> 国际服游戏签到总开关</label>
+                    <p>只控制国际服游戏模块是否运行；具体游戏由下面子项决定。</p>
+                    <div class="task-children">
+                      <label><input type="checkbox" id="osGenshin"> 原神（国际服）</label>
+                      <label><input type="checkbox" id="osHonkai3rd"> 崩坏 3（国际服）</label>
+                      <label><input type="checkbox" id="osTears"> 未定事件簿（国际服）</label>
+                      <label><input type="checkbox" id="osHonkaiSr"> 星穹铁道（国际服）</label>
+                      <label><input type="checkbox" id="osZzz"> 绝区零（国际服）</label>
+                      <label><input type="checkbox" id="osPlanet"> 星布谷地（国际服）</label>
+                    </div>
+                  </div>
+                  <div class="task-group">
+                    <label class="task-parent"><input type="checkbox" id="cloudCn"> 国服云游戏总开关</label>
+                    <p>只控制国服云游戏模块是否运行；需要对应云游戏 Token。</p>
+                    <div class="task-children">
+                      <label><input type="checkbox" id="cloudCnGenshin"> 云原神（国服）</label>
+                      <label><input type="checkbox" id="cloudCnZzz"> 云绝区零（国服）</label>
+                    </div>
+                  </div>
+                  <div class="task-group">
+                    <label class="task-parent"><input type="checkbox" id="cloudOs"> 国际服云游戏总开关</label>
+                    <p>只控制国际服云游戏模块是否运行；需要对应云游戏 Token。</p>
+                    <div class="task-children">
+                      <label><input type="checkbox" id="cloudOsGenshin"> 云原神（国际服）</label>
+                    </div>
+                  </div>
+                  <div class="task-group">
+                    <label class="task-parent"><input type="checkbox" id="webActivity"> 网页活动</label>
+                    <p>独立网页活动模块；当前暂无更细分的活动子项。</p>
+                  </div>
                 </div>
               </details>
 
@@ -189,6 +222,6 @@
 
     <div id="toast" class="toast hidden"></div>
   </main>
-  <script src="/static/app.js?v=edit-guard-1" defer></script>
+  <script src="/static/app.js?v=add-ux-1" defer></script>
 </body>
 </html>

@@ -160,6 +160,8 @@ def init_db(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE login_sessions ADD COLUMN device_id TEXT NOT NULL DEFAULT ''")
     if "credentials_enc_json" not in login_columns:
         conn.execute("ALTER TABLE login_sessions ADD COLUMN credentials_enc_json TEXT NOT NULL DEFAULT ''")
+    if "display_name" not in login_columns:
+        conn.execute("ALTER TABLE login_sessions ADD COLUMN display_name TEXT NOT NULL DEFAULT ''")
 
     account_columns = {row[1] for row in conn.execute("PRAGMA table_info(accounts)").fetchall()}
     if "cloud_token_keys" not in account_columns:

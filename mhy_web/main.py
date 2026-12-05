@@ -311,8 +311,8 @@ def create_app(
             raise HTTPException(status_code=502, detail=result.get("message") or "二维码创建失败")
         now = utcnow()
         cur = conn.execute(
-            "INSERT INTO login_sessions(flow, ticket, status, qr_url, device_id, created_at) VALUES(?, ?, 'created', ?, ?, ?)",
-            (payload.flow, result["ticket"], result["qr_url"], device_id, now),
+            "INSERT INTO login_sessions(flow, ticket, status, qr_url, device_id, display_name, created_at) VALUES(?, ?, 'created', ?, ?, ?, ?)",
+            (payload.flow, result["ticket"], result["qr_url"], device_id, payload.display_name or "", now),
         )
         return QrLoginCreateOut(session_id=int(cur.lastrowid), flow=payload.flow, qr_url=result["qr_url"], status="created")
 
@@ -353,7 +353,7 @@ def create_app(
                 update_account(conn, box, int(account_id), AccountPatchIn(credentials=credentials, device=device))
             else:
                 account_id = create_account(conn, box, AccountCreateIn(
-                    display_name=f"扫码用户{aid[-4:] if aid else ''}",
+                    display_name=row["display_name"] or f"扫码用户{aid[-4:] if aid else ''}",
                     credentials=credentials,
                     device=device,
                 ))

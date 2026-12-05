@@ -54,7 +54,7 @@ def test_confirmed_qr_creates_bound_account_without_secret_echo(client, monkeypa
     })
     r = client.post('/api/auth/login', json={'username': 'admin', 'password': 'correct-horse'})
     csrf = r.json()['csrf_token']
-    created = client.post('/api/auth/mihoyo/qr', json={'flow': 'app'}, headers={'X-CSRF-Token': csrf})
+    created = client.post('/api/auth/mihoyo/qr', json={'flow': 'app', 'display_name': '扫码测试名'}, headers={'X-CSRF-Token': csrf})
     sid = created.json()['session_id']
     status = client.get(f'/api/auth/mihoyo/qr/{sid}/status')
     assert status.status_code == 200
@@ -62,6 +62,7 @@ def test_confirmed_qr_creates_bound_account_without_secret_echo(client, monkeypa
     assert 'v2_secret' not in status.text and 'cookie_secret' not in status.text
     accounts = client.get('/api/accounts').json()
     assert len(accounts) == 1
+    assert accounts[0]['display_name'] == '扫码测试名'
     assert accounts[0]['has_stoken'] is True and accounts[0]['has_cn_cookie'] is True
     assert accounts[0]['device']['id']
 
