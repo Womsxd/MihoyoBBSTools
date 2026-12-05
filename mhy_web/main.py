@@ -331,7 +331,27 @@ def create_app(
         conn.execute("UPDATE login_sessions SET status = ?, error_message_safe = ? WHERE id = ?", (new_status, str(result.get("message") or ""), session_id))
         if new_status == "confirmed":
             payload = {"cookies": result.get("cookies", {}), "user_info": result.get("user_info", {})}
-            conn.execute("UPDATE login_sessions SET credentials_enc_json = ? WHERE id = ?", (box.encrypt_secret(json.dumps(payload, ensure_ascii=False)), session_id))
+            enc = box.encrypt_secret(json.dumps(payload, ensure_ascii=False))
+            cookies = payload["cookies"]; info = payload["user_info"]
+            aid = str(info.get("aid") or info.get("uid") or "")
+            mid = str(info.get("mid") or cookies.get("ltmid_v2") or "")
+            cookie_header = "; ".join(f"{k}={v}" for k, v in sorted(cookies.items()) if k.startswith(("ltoken", "cookie_token", "ltuid", "ltmid", "account_", "login_")) or k in {"stoken", "stoken_v2", "mid"})
+            stoken = cookies.get("stoken_v2") or cookies.get("stoken") or ""
+            existing = conn.execute("SELECT result_account_id FROM login_sessions WHERE id = ?", (session_id,)).fetchone()[0]
+            account_id = existing
+            if not account_id:
+                account_id = create_account(conn, box, AccountCreateIn(
+                    display_name=f"扫码用户{aid[-4:] if aid else ''}",
+                    credentials={
+                        "uid": aid or None,
+                        "stuid": aid or None,
+                        "mid": mid or None,
+                        "cn_cookie": cookie_header or None,
+                        "stoken": stoken or None,
+                    },
+                ))
+                conn.execute("UPDATE login_sessions SET result_account_id = ? WHERE id = ?", (account_id, session_id))
+            conn.execute("UPDATE login_sessions SET credentials_enc_json = ? WHERE id = ?", (enc, session_id))
         return QrLoginStatusOut(session_id=session_id, status=new_status, message=str(result.get("message") or ""), credential_keys=sorted(result.get("cookies", {})), uid=str((result.get("user_info") or {}).get("aid", "")))
 
     @app.get("/api/auth/mihoyo/qr/{session_id}/image", include_in_schema=False)
