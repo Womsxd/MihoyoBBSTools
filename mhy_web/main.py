@@ -203,6 +203,8 @@ def create_app(
         actor: str = Depends(require_auth),
         _: None = Depends(require_csrf),
     ) -> AccountOut:
+        if payload.credentials is not None and not payload.credentials_confirmed:
+            raise HTTPException(status_code=400, detail="修改凭据必须显式确认；请勾选“确认更改凭据”后重试")
         if not update_account(conn, box, account_id, payload):
             raise HTTPException(status_code=404, detail="账号不存在")
         add_audit_log(

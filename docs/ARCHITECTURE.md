@@ -30,10 +30,13 @@ mhy_web/
 
 ```text
 UI/API plaintext input
+  -> 编辑已有账号时必须显式确认 credentials_confirmed
   -> repository 立即调用 SecretBox.encrypt_secret
   -> SQLite 只保存 enc:v1:<fernet-token>
   -> API response 只返回 has_* 状态，不回显秘密值
 ```
+
+编辑语义：添加账号时凭据可编辑；编辑已有账号时 UI 默认锁定凭据字段。未勾选“确认更改凭据”时前端不提交 `credentials`；即使绕过前端，PATCH API 也会拒绝未带 `credentials_confirmed: true` 的凭据修改。勾选后仍保持“留空字段不修改”的语义。
 
 ### 签到执行
 

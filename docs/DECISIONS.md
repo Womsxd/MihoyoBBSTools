@@ -78,3 +78,20 @@
 - 证据：HYPContainer App 通道签发的 SToken 可通过 passport exchange 和 `getActionTicketBySToken`，但 BBS 社区签到稳定 `-100`；改用 `bll8iq97cem8` / client_type `2` / `bbs_cn` 的 App-BBS 扫码通道后，单接口返回 `retcode=0`，完整手动签到 `success`。
 - 决策：API 和 UI 默认扫码通道为 `app_bbs`；UI 不再展示已知只能覆盖游戏签到、不能覆盖社区签到的 HYPContainer 通道。旧 `app` flow 仅为兼容已存在会话保留。
 - 影响：扫码登录能力以真实签到成功为准，不把“扫码 confirmed”或“passport exchange 成功”误报为完整可用。
+
+
+## D-0011：编辑已有账号时凭据修改必须显式确认
+
+- 日期：2026-12-05
+- 状态：已批准
+- 批准证据：用户要求“编辑展示的凭据……默认置灰……在旁边放一个确认更改的小勾选框，需要显式勾上才能改写。防止用户错误改写。用户一般只需要改签到内容”。
+- 决策：编辑账号前必须确认；编辑模式下凭据输入默认禁用。只有勾选“确认更改凭据”后，前端才解锁并允许提交凭据字段。服务端 API 同时要求携带 `credentials_confirmed: true`，否则拒绝任何携带 `credentials` 的 PATCH。
+- 边界：该保护不改变“留空字段不修改”的既有语义；扫码自动绑定等内部受信任流程仍可调用 repository 层更新凭据。
+
+## D-0012：UI 的 App 扫码入口特指 App-BBS 通道
+
+- 日期：2026-12-05
+- 状态：已批准，作为 D-0010 的消歧补充
+- 批准证据：用户指出新旧通道“是一个提示词”，要求记入文档、说清楚、不要造成歧义。
+- 决策：UI 文案 `App（推荐，含 SToken）` 提交的是 `flow=app_bbs`，即使用米游社 BBS 产品身份 `bll8iq97cem8` / client_type `2` / `bbs_cn` 的通道；它不是旧 HYPContainer `flow=app`。旧 HYPContainer flow 仅为兼容历史 session 在 API/schema 中保留，不在 UI 提供，也不应被理解为推荐入口。
+- 影响：文档、测试和未来排障必须区分“UI 文案 App”与“内部 flow 名称 app/app_bbs”；不得只凭 UI 文案推断实际产品身份。

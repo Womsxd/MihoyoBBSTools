@@ -36,12 +36,13 @@
 
 时间：2026-12-05，本机 Windows 工作区。
 
-- `uv run pytest`：25 passed。
+- `uv run pytest`：27 passed。
 - `uv run python -m compileall -q mhy_web`：通过。
 - `node --check mhy_web/static/app.js`：通过。
 - `uv run python scripts/check_secrets.py`：通过。
 - 浏览器 smoke test：登录页可渲染；管理员登录后能看到“管理员设置”入口，`/` 签到页不显示 SMTP/管理员通知；创建普通用户后，普通用户会被带回签到页且看不到管理员入口。早期 smoke test 用假凭据创建账号成功，列表只显示凭据状态，不显示秘密明文。
-- 真实扫码 smoke test：第一次 HYPContainer 通道 confirmed 且能换票，但 BBS 社区签到稳定 `-100`；第二次 App-BBS 通道 confirmed 后，BBS 签到单接口 `retcode=0`，账号 2 完整手动签到运行记录为 `success`。
+- 真实扫码 smoke test：第一次 HYPContainer 通道 confirmed 且能换票，但 BBS 社区签到稳定 `-100`；第二次 App-BBS 通道 confirmed 后，BBS 签到单接口 `retcode=0`，账号 2 完整手动签到运行记录为 `success`。第一次通道创建的重复 smoke 账号已按用户批准从本地开发库删除。
+- UI/API 防误改验证：编辑账号需确认；编辑模式凭据默认锁定；PATCH 未带 `credentials_confirmed` 的凭据修改返回 400，显式确认后才允许加密更新。UI 文案 `App（推荐，含 SToken）` 明确对应 `flow=app_bbs`，不是旧 HYPContainer `flow=app`。浏览器 smoke 中还发现静态 JS 缓存会导致旧 UI 继续运行，已为 JS/CSS 增加版本参数。
 - 秘密落库检查：真实扫码后的 Cookie/SToken 均以 `enc:v1:` 保存；数据库原始字节和运行记录输出中未发现被跟踪的秘密明文。
 
 远端历史观察（2026-12-05，可能随后变化，复检需现场查询）：

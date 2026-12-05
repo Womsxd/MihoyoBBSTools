@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>米游社签到管理</title>
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=edit-guard-1">
 </head>
 <body>
   <main class="shell">
@@ -67,6 +67,7 @@
               </label>
               <div class="actions"><button type="button" id="createQrBtn">生成二维码</button></div>
             </div>
+            <p class="muted channel-note">当前 App 通道内部使用 App-BBS 产品身份；旧 HYPContainer 通道不再在 UI 提供。</p>
             <div id="qrPanel" class="hidden">
               <p class="muted" id="qrStatus">请使用米游社 App 扫码</p>
               <img id="qrImage" class="qr-image" alt="米游社登录二维码">
@@ -84,6 +85,11 @@
                 <label class="checkline">
                   <input id="accountEnabled" type="checkbox" checked> 启用签到
                 </label>
+              </div>
+
+              <div id="credentialLockPanel" class="credential-lock hidden">
+                <label class="checkline"><input id="confirmCredentialChange" type="checkbox"> 确认更改凭据</label>
+                <p>未勾选时，凭据字段保持当前设置且不会提交修改；只有显式勾选后才能编辑凭据。</p>
               </div>
 
               <details open>
@@ -183,6 +189,6 @@
 
     <div id="toast" class="toast hidden"></div>
   </main>
-  <script src="/static/app.js" defer></script>
+  <script src="/static/app.js?v=edit-guard-1" defer></script>
 </body>
 </html>
