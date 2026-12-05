@@ -53,6 +53,7 @@ from .schemas import (
     RunOut,
     WebUserCreateIn,
     WebUserOut,
+    default_device_config,
     WebUserPatchIn,
 )
 from .security import SecretBox
@@ -340,12 +341,19 @@ def create_app(
             }
             credentials = {key: value for key, value in credentials.items() if value}
             account_id = row["result_account_id"]
+            device = default_device_config()
             if account_id:
-                update_account(conn, box, int(account_id), AccountPatchIn(credentials=credentials))
+                existing_account = get_account_row(conn, int(account_id))
+                if existing_account:
+                    device.update(json.loads(existing_account["device_json"] or "{}"))
+            device["id"] = row["device_id"]
+            if account_id:
+                update_account(conn, box, int(account_id), AccountPatchIn(credentials=credentials, device=device))
             else:
                 account_id = create_account(conn, box, AccountCreateIn(
                     display_name=f"扫码用户{aid[-4:] if aid else ''}",
                     credentials=credentials,
+                    device=device,
                 ))
                 conn.execute("UPDATE login_sessions SET result_account_id = ? WHERE id = ?", (account_id, session_id))
             conn.execute("UPDATE login_sessions SET credentials_enc_json = ? WHERE id = ?", (enc, session_id))
@@ -354,7 +362,10 @@ def create_app(
         if row["status"] == "confirmed" and row["credentials_enc_json"]:
             payload = json.loads(box.decrypt_secret(row["credentials_enc_json"]))
             cookies = payload.get("cookies", {})
-            if not (cookies.get("cookie_token") or cookies.get("cookie_token_v2")):
+            account = get_account_row(conn, int(row["result_account_id"])) if row["result_account_id"] else None
+            device = json.loads(account["device_json"] or "{}") if account else {}
+            identity_incomplete = account is None or not account["stuid"] or not account["mid"] or not device.get("id")
+            if not (cookies.get("cookie_token") or cookies.get("cookie_token_v2")) or identity_incomplete:
                 persist_confirmed(payload)
                 payload = json.loads(box.decrypt_secret(conn.execute("SELECT credentials_enc_json FROM login_sessions WHERE id = ?", (session_id,)).fetchone()[0]))
             errors = payload.get("exchange_errors", [])

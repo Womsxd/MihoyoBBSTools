@@ -52,6 +52,7 @@ def test_confirmed_qr_creates_bound_account_without_secret_echo(client, monkeypa
     accounts = client.get('/api/accounts').json()
     assert len(accounts) == 1
     assert accounts[0]['has_stoken'] is True and accounts[0]['has_cn_cookie'] is True
+    assert accounts[0]['device']['id']
 
 
 def test_complete_cookies_exchanges_missing_tokens_and_needs_no_network_when_complete():
