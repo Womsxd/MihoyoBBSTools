@@ -182,7 +182,25 @@ function buildTaskConfig() {
   };
 }
 
+const CREDENTIAL_FIELD_IDS = [
+  'uid', 'stuid', 'mid', 'stoken', 'cnCookie',
+  'osCookie', 'cloudGenshinCn', 'cloudZzzCn', 'cloudGenshinOs',
+];
+
+function setCredentialInputsEnabled(enabled) {
+  CREDENTIAL_FIELD_IDS.forEach((id) => { $(id).disabled = !enabled; });
+}
+
+function setCredentialEditMode(editing) {
+  if (!$('credentialLockPanel')) return;
+  $('credentialLockPanel').classList.toggle('hidden', !editing);
+  $('confirmCredentialChange').checked = false;
+  setCredentialInputsEnabled(!editing);
+}
+
 function buildCredentials() {
+  const editingExistingAccount = Boolean($('accountId').value);
+  if (editingExistingAccount && !checked('confirmCredentialChange')) return undefined;
   const credentials = {
     uid: valueOrUndefined('uid'),
     stuid: valueOrUndefined('stuid'),
@@ -201,6 +219,7 @@ function buildCredentials() {
 function resetAccountForm() {
   $('accountForm').reset();
   $('accountId').value = '';
+  setCredentialEditMode(false);
   $('accountFormTitle').textContent = '添加账号';
   $('accountEnabled').checked = true;
   $('taskBbs').checked = true;
@@ -213,6 +232,7 @@ function resetAccountForm() {
 
 function fillAccountForm(account) {
   resetAccountForm();
+  setCredentialEditMode(true);
   $('accountFormTitle').textContent = `编辑账号：${account.display_name}`;
   $('accountId').value = account.id;
   $('displayName').value = account.display_name;
@@ -251,7 +271,10 @@ function fillAccountForm(account) {
 
 window.editAccount = function editAccount(id) {
   const account = accounts.find((item) => item.id === id);
-  if (account) fillAccountForm(account);
+  if (!account) return;
+  if (!confirm(`确定要编辑这个账号吗？
+账号：${account.display_name}`)) return;
+  fillAccountForm(account);
 };
 
 window.validateAccount = async function validateAccount(id) {
@@ -395,6 +418,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if ($('refreshBtn')) $('refreshBtn').addEventListener('click', loadAccounts);
   if ($('resetAccountForm')) $('resetAccountForm').addEventListener('click', resetAccountForm);
+  if ($('confirmCredentialChange')) $('confirmCredentialChange').addEventListener('change', () => {
+    setCredentialInputsEnabled(checked('confirmCredentialChange'));
+  });
 
   if ($('accountForm')) $('accountForm').addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -412,11 +438,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       notify_on_success: checked('notifySuccess'),
     };
     if (!payload.credentials) delete payload.credentials;
+    else if (id) payload.credentials_confirmed = true;
     if (!payload.notify_email) delete payload.notify_email;
     try {
       if (id) {
         await api(`/api/accounts/${id}`, {method: 'PATCH', body: JSON.stringify(payload)});
-        toast('账号已更新；留空的凭据字段保持不变。', 'success');
+        toast('账号已更新；未勾选确认时凭据保持原设置，留空字段也不会被修改。', 'success');
       } else {
         await api('/api/accounts/manual', {method: 'POST', body: JSON.stringify(payload)});
         toast('账号已创建，敏感凭据已加密保存。', 'success');

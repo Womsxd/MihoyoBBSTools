@@ -112,6 +112,7 @@ class AccountPatchIn(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=80)
     enabled: bool | None = None
     credentials: CredentialsIn | None = None
+    credentials_confirmed: bool = False
     device: dict[str, Any] | None = None
     task_config: dict[str, Any] | None = None
     notify_email_enabled: bool | None = None

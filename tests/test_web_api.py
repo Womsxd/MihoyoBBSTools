@@ -251,3 +251,58 @@ def test_manual_run_request_does_not_deadlock_sqlite(client: TestClient, monkeyp
     assert created.status_code == 201, created.text
     response = client.post(f"/api/accounts/{created.json()['id']}/run", headers={"X-CSRF-Token": csrf})
     assert response.status_code == 202, response.text
+
+
+def test_edit_credential_guard_markup_and_script(client: TestClient):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "confirmCredentialChange" in response.text
+    assert "确认更改凭据" in response.text
+    assert "未勾选时，凭据字段保持当前设置" in response.text
+    assert "当前 App 通道内部使用 App-BBS 产品身份" in response.text
+
+    app_js = (Path(__file__).parents[1] / "mhy_web" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "确定要编辑这个账号吗？" in app_js
+    assert "credentials_confirmed = true" in app_js
+
+
+def test_patch_credentials_requires_explicit_confirmation(client: TestClient, tmp_path: Path):
+    csrf = login(client)
+    created = client.post(
+        "/api/accounts/manual",
+        json={"display_name": "防误改", "credentials": {"stoken": "original-stoken", "stuid": "1", "mid": "m"}},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert created.status_code == 201, created.text
+    account_id = created.json()["id"]
+
+    db = sqlite3.connect(tmp_path / "test.db")
+    before = db.execute("select stoken_enc, os_cookie_enc from accounts where id = ?", (account_id,)).fetchone()
+
+    rejected = client.patch(
+        f"/api/accounts/{account_id}",
+        json={"credentials": {"os_cookie": "ltoken=os-secret"}},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert rejected.status_code == 400
+    assert "显式确认" in rejected.json()["detail"]
+    assert db.execute("select stoken_enc, os_cookie_enc from accounts where id = ?", (account_id,)).fetchone() == before
+
+    non_credential_patch = client.patch(
+        f"/api/accounts/{account_id}",
+        json={"display_name": "防误改-仅改展示名"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert non_credential_patch.status_code == 200, non_credential_patch.text
+
+    confirmed = client.patch(
+        f"/api/accounts/{account_id}",
+        json={"credentials": {"os_cookie": "ltoken=os-secret"}, "credentials_confirmed": True},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["has_os_cookie"] is True
+    after = db.execute("select stoken_enc, os_cookie_enc from accounts where id = ?", (account_id,)).fetchone()
+    assert after[0] == before[0]
+    assert after[1].startswith("enc:v1:")
+    assert "os-secret" not in confirmed.text
