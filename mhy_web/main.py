@@ -35,7 +35,7 @@ from .repository import (
     update_notification_settings,
     validate_account_credentials,
 )
-from .qr_login import create_qr, new_device_id, query_qr
+from .qr_login import complete_cookies, create_qr, format_cookie, new_device_id, query_qr
 from .runner import RunnerManager
 from .schemas import (
     AccountCreateIn,
@@ -323,36 +323,57 @@ def create_app(
         row = conn.execute("SELECT * FROM login_sessions WHERE id = ?", (session_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="扫码会话不存在")
-        if row["status"] == "confirmed" and row["credentials_enc_json"]:
-            payload = json.loads(box.decrypt_secret(row["credentials_enc_json"]))
-            return QrLoginStatusOut(session_id=session_id, status="confirmed", credential_keys=sorted(payload.get("cookies", {})), uid=str(payload.get("user_info", {}).get("aid", "")))
-        result = query_qr(row["flow"], row["device_id"], row["ticket"])
-        new_status = str(result["status"])
-        conn.execute("UPDATE login_sessions SET status = ?, error_message_safe = ? WHERE id = ?", (new_status, str(result.get("message") or ""), session_id))
-        if new_status == "confirmed":
-            payload = {"cookies": result.get("cookies", {}), "user_info": result.get("user_info", {})}
+
+        def persist_confirmed(payload: dict) -> tuple[int, list[str]]:
+            cookies, errors = complete_cookies(payload.get("cookies", {}), payload.get("user_info", {}), row["device_id"])
+            payload["cookies"] = cookies
+            payload["exchange_errors"] = errors
             enc = box.encrypt_secret(json.dumps(payload, ensure_ascii=False))
-            cookies = payload["cookies"]; info = payload["user_info"]
+            info = payload.get("user_info", {})
             aid = str(info.get("aid") or info.get("uid") or "")
-            mid = str(info.get("mid") or cookies.get("ltmid_v2") or "")
-            cookie_header = "; ".join(f"{k}={v}" for k, v in sorted(cookies.items()) if k.startswith(("ltoken", "cookie_token", "ltuid", "ltmid", "account_", "login_")) or k in {"stoken", "stoken_v2", "mid"})
-            stoken = cookies.get("stoken_v2") or cookies.get("stoken") or ""
-            existing = conn.execute("SELECT result_account_id FROM login_sessions WHERE id = ?", (session_id,)).fetchone()[0]
-            account_id = existing
-            if not account_id:
+            mid = str(info.get("mid") or cookies.get("ltmid_v2") or cookies.get("account_mid_v2") or "")
+            credentials = {
+                "uid": aid or None,
+                "stuid": aid or None,
+                "mid": mid or None,
+                "cn_cookie": format_cookie(cookies) if cookies else None,
+                "stoken": cookies.get("stoken_v2") or cookies.get("stoken") or None,
+            }
+            credentials = {key: value for key, value in credentials.items() if value}
+            account_id = row["result_account_id"]
+            if account_id:
+                update_account(conn, box, int(account_id), AccountPatchIn(credentials=credentials))
+            else:
                 account_id = create_account(conn, box, AccountCreateIn(
                     display_name=f"扫码用户{aid[-4:] if aid else ''}",
-                    credentials={
-                        "uid": aid or None,
-                        "stuid": aid or None,
-                        "mid": mid or None,
-                        "cn_cookie": cookie_header or None,
-                        "stoken": stoken or None,
-                    },
+                    credentials=credentials,
                 ))
                 conn.execute("UPDATE login_sessions SET result_account_id = ? WHERE id = ?", (account_id, session_id))
             conn.execute("UPDATE login_sessions SET credentials_enc_json = ? WHERE id = ?", (enc, session_id))
-        return QrLoginStatusOut(session_id=session_id, status=new_status, message=str(result.get("message") or ""), credential_keys=sorted(result.get("cookies", {})), uid=str((result.get("user_info") or {}).get("aid", "")))
+            return int(account_id), errors
+
+        if row["status"] == "confirmed" and row["credentials_enc_json"]:
+            payload = json.loads(box.decrypt_secret(row["credentials_enc_json"]))
+            cookies = payload.get("cookies", {})
+            if not (cookies.get("cookie_token") or cookies.get("cookie_token_v2")):
+                persist_confirmed(payload)
+                payload = json.loads(box.decrypt_secret(conn.execute("SELECT credentials_enc_json FROM login_sessions WHERE id = ?", (session_id,)).fetchone()[0]))
+            errors = payload.get("exchange_errors", [])
+            message = "; ".join(errors)
+            return QrLoginStatusOut(session_id=session_id, status="confirmed", message=message, credential_keys=sorted(payload.get("cookies", {})), uid=str(payload.get("user_info", {}).get("aid", "")))
+
+        result = query_qr(row["flow"], row["device_id"], row["ticket"])
+        new_status = str(result["status"])
+        conn.execute("UPDATE login_sessions SET status = ?, error_message_safe = ? WHERE id = ?", (new_status, str(result.get("message") or ""), session_id))
+        credential_keys = sorted(result.get("cookies", {}))
+        message = str(result.get("message") or "")
+        if new_status == "confirmed":
+            payload = {"cookies": result.get("cookies", {}), "user_info": result.get("user_info", {})}
+            _, errors = persist_confirmed(payload)
+            credential_keys = sorted(payload.get("cookies", {}))
+            if errors:
+                message = "; ".join(errors)
+        return QrLoginStatusOut(session_id=session_id, status=new_status, message=message, credential_keys=credential_keys, uid=str((result.get("user_info") or {}).get("aid", "")))
 
     @app.get("/api/auth/mihoyo/qr/{session_id}/image", include_in_schema=False)
     def api_mihoyo_qr_image(session_id: int, conn: sqlite3.Connection = Depends(get_db), actor: str = Depends(require_auth)) -> Response:

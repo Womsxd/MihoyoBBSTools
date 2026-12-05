@@ -1,6 +1,12 @@
 """Passport QR login client. Network side effects are isolated here for testability."""
 from __future__ import annotations
+import hashlib
+import json
+import random
+import string
+import time
 import uuid
+
 import httpx
 
 PASSPORT_CN='https://passport-api.mihoyo.com'
@@ -49,3 +55,77 @@ def query_qr(flow:str,device_id:str,ticket:str,client:httpx.Client|None=None):
         return {'status':status,'retcode':j.get('retcode'),'message':j.get('message',''),'cookies':cookies,'user_info':data.get('user_info') or {}}
     finally:
         if close: client.close()
+
+
+BBS_VERSION='2.117.0'
+PASSPORT_VERSION='2.44.0'
+PASSPORT_SALT='JwYDpKvLj6MrMqqYU6jTKF17KNO2PXoS'
+EXCHANGE_URL=f'{PASSPORT_CN}/account/ma-cn-session/app/exchange'
+
+
+def exchange_token(stoken:str,mid:str,target:int,device_id:str,client:httpx.Client|None=None):
+    """Exchange a v2 stoken for ltoken (2) or cookie_token (4)."""
+    body=json.dumps({'dst_token_type':target,'src_token':{'token':stoken,'token_type':1},'mid':mid},separators=(',',':'))
+    timestamp=str(int(time.time()))
+    nonce=''.join(random.sample(string.ascii_lowercase+string.digits,6))
+    digest=hashlib.md5(f'salt={PASSPORT_SALT}&t={timestamp}&r={nonce}&b={body}&q='.encode()).hexdigest()
+    req_headers={
+        'accept':'application/json','content-type':'application/json','DS':f'{timestamp},{nonce},{digest}',
+        'x-rpc-app_id':'bll8iq97cem8','x-rpc-client_type':'2','x-rpc-app_version':BBS_VERSION,
+        'x-rpc-game_biz':'bbs_cn','x-rpc-sys_version':'12','x-rpc-sdk_version':PASSPORT_VERSION,
+        'x-rpc-account_version':PASSPORT_VERSION,'x-rpc-lifecycle_id':str(uuid.uuid4()),
+        'x-rpc-device_id':device_id,'x-rpc-device_name':'Xiaomi MI 6','x-rpc-device_model':'Mi 6',
+        'User-Agent':'okhttp/4.9.3',
+    }
+    close=client is None; client=client or httpx.Client(timeout=15)
+    try:
+        r=client.post(EXCHANGE_URL,headers=req_headers,content=body.encode('utf-8'))
+        data=r.json()
+        if data.get('retcode')!=0:
+            return {'ok':False,'retcode':data.get('retcode'),'message':data.get('message','exchange failed')}
+        token=(data.get('data') or {}).get('token') or {}
+        if not token.get('token'):
+            return {'ok':False,'retcode':-1,'message':'exchange response missing token'}
+        return {'ok':True,'token':token['token']}
+    except (httpx.HTTPError, ValueError) as exc:
+        return {'ok':False,'retcode':-1,'message':exc.__class__.__name__}
+    finally:
+        if close: client.close()
+
+
+def sync_cookie_aliases(cookies:dict):
+    for v2,v1 in (('ltoken_v2','ltoken'),('ltuid_v2','ltuid'),('account_id_v2','account_id'),('cookie_token_v2','cookie_token')):
+        if cookies.get(v2): cookies[v1]=cookies[v2]
+
+
+def complete_cookies(cookies:dict,user_info:dict,device_id:str,client:httpx.Client|None=None):
+    """Best-effort completion of an app-QR stoken into ltoken/cookie_token.
+
+    Returns (cookies, errors). Errors are safe class/retcode summaries and never contain tokens.
+    """
+    result=dict(cookies); errors=[]
+    stoken=result.get('stoken_v2') or result.get('stoken') or ''
+    mid=str(user_info.get('mid') or result.get('ltmid_v2') or result.get('account_mid_v2') or result.get('mid') or '')
+    uid=str(user_info.get('aid') or user_info.get('uid') or result.get('ltuid_v2') or result.get('account_id_v2') or '')
+    if not stoken or not mid:
+        return result,['missing stoken or mid']
+    if not result.get('ltoken_v2') and not result.get('ltoken'):
+        exchange=exchange_token(stoken,mid,2,device_id,client=client)
+        if exchange.get('ok'):
+            result['ltoken_v2']=exchange['token']; result['ltuid_v2']=uid; result['ltmid_v2']=mid
+        else:
+            errors.append(f"ltoken exchange failed retcode={exchange.get('retcode')}")
+    if not result.get('cookie_token_v2') and not result.get('cookie_token'):
+        exchange=exchange_token(stoken,mid,4,device_id,client=client)
+        if exchange.get('ok'):
+            result['cookie_token_v2']=exchange['token']; result['account_id_v2']=uid; result['account_mid_v2']=mid
+        else:
+            errors.append(f"cookie_token exchange failed retcode={exchange.get('retcode')}")
+    sync_cookie_aliases(result)
+    return result,errors
+
+
+_COOKIE_ORDER=('ltoken','ltuid','account_id','cookie_token','login_ticket','ltoken_v2','ltuid_v2','ltmid_v2','cookie_token_v2','account_id_v2','account_mid_v2')
+def format_cookie(cookies:dict):
+    keys=[k for k in _COOKIE_ORDER if cookies.get(k)]+[k for k in cookies if k not in _COOKIE_ORDER and cookies[k] and k not in {'stoken','stoken_v2'}]
+    return ';'.join(f'{k}={cookies[k]}' for k in keys)+';'
