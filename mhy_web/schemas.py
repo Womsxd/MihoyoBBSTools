@@ -186,6 +186,25 @@ class NotificationSettingsOut(BaseModel):
     updated_at: str
 
 
+class QrLoginCreateIn(BaseModel):
+    flow: Literal["app", "web"] = "app"
+
+
+class QrLoginCreateOut(BaseModel):
+    session_id: int
+    flow: str
+    qr_url: str
+    status: str
+
+
+class QrLoginStatusOut(BaseModel):
+    session_id: int
+    status: str
+    message: str = ""
+    credential_keys: list[str] = Field(default_factory=list)
+    uid: str = ""
+
+
 class NotificationTestIn(BaseModel):
     recipient: EmailStr
 

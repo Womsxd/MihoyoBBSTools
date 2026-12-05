@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import warnings
 from contextlib import asynccontextmanager
@@ -14,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from .auth import clear_session, client_ip, establish_session, require_admin, require_auth, require_csrf
-from .db import connect, init_db
+from .db import connect, init_db, utcnow
 from .notifier import send_email, smtp_password_for_settings
 from .users import authenticate_user, create_user, ensure_bootstrap_admin, list_users, update_user
 from .repository import (
@@ -31,6 +32,7 @@ from .repository import (
     update_notification_settings,
     validate_account_credentials,
 )
+from .qr_login import create_qr, new_device_id, query_qr
 from .runner import RunnerManager
 from .schemas import (
     AccountCreateIn,
@@ -42,6 +44,9 @@ from .schemas import (
     NotificationSettingsIn,
     NotificationSettingsOut,
     NotificationTestIn,
+    QrLoginCreateIn,
+    QrLoginCreateOut,
+    QrLoginStatusOut,
     RunOut,
     WebUserCreateIn,
     WebUserOut,
@@ -286,6 +291,45 @@ def create_app(
         if not runs:
             raise HTTPException(status_code=404, detail="运行记录不存在")
         return runs[0]
+
+
+    @app.post("/api/auth/mihoyo/qr", response_model=QrLoginCreateOut, status_code=status.HTTP_201_CREATED)
+    def api_create_mihoyo_qr(
+        payload: QrLoginCreateIn,
+        conn: sqlite3.Connection = Depends(get_db),
+        actor: str = Depends(require_auth),
+        _: None = Depends(require_csrf),
+    ) -> QrLoginCreateOut:
+        device_id = new_device_id()
+        result = create_qr(payload.flow, device_id)
+        if not result.get("ok") or not result.get("ticket") or not result.get("qr_url"):
+            raise HTTPException(status_code=502, detail=result.get("message") or "二维码创建失败")
+        now = utcnow()
+        cur = conn.execute(
+            "INSERT INTO login_sessions(flow, ticket, status, qr_url, device_id, created_at) VALUES(?, ?, 'created', ?, ?, ?)",
+            (payload.flow, result["ticket"], result["qr_url"], device_id, now),
+        )
+        return QrLoginCreateOut(session_id=int(cur.lastrowid), flow=payload.flow, qr_url=result["qr_url"], status="created")
+
+    @app.get("/api/auth/mihoyo/qr/{session_id}/status", response_model=QrLoginStatusOut)
+    def api_query_mihoyo_qr(
+        session_id: int,
+        conn: sqlite3.Connection = Depends(get_db),
+        actor: str = Depends(require_auth),
+    ) -> QrLoginStatusOut:
+        row = conn.execute("SELECT * FROM login_sessions WHERE id = ?", (session_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="扫码会话不存在")
+        if row["status"] == "confirmed" and row["credentials_enc_json"]:
+            payload = json.loads(box.decrypt_secret(row["credentials_enc_json"]))
+            return QrLoginStatusOut(session_id=session_id, status="confirmed", credential_keys=sorted(payload.get("cookies", {})), uid=str(payload.get("user_info", {}).get("aid", "")))
+        result = query_qr(row["flow"], row["device_id"], row["ticket"])
+        new_status = str(result["status"])
+        conn.execute("UPDATE login_sessions SET status = ?, error_message_safe = ? WHERE id = ?", (new_status, str(result.get("message") or ""), session_id))
+        if new_status == "confirmed":
+            payload = {"cookies": result.get("cookies", {}), "user_info": result.get("user_info", {})}
+            conn.execute("UPDATE login_sessions SET credentials_enc_json = ? WHERE id = ?", (box.encrypt_secret(json.dumps(payload, ensure_ascii=False)), session_id))
+        return QrLoginStatusOut(session_id=session_id, status=new_status, message=str(result.get("message") or ""), credential_keys=sorted(result.get("cookies", {})), uid=str((result.get("user_info") or {}).get("aid", "")))
 
     @app.get("/api/admin/users", response_model=list[WebUserOut])
     def api_list_web_users(

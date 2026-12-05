@@ -120,6 +120,8 @@ def init_db(conn: sqlite3.Connection) -> None:
             ticket TEXT NOT NULL DEFAULT '',
             status TEXT NOT NULL,
             qr_url TEXT NOT NULL DEFAULT '',
+            device_id TEXT NOT NULL DEFAULT '',
+            credentials_enc_json TEXT NOT NULL DEFAULT '',
             result_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
             error_message_safe TEXT,
             created_at TEXT NOT NULL,
@@ -152,6 +154,12 @@ def init_db(conn: sqlite3.Connection) -> None:
         CREATE INDEX IF NOT EXISTS idx_notification_events_rate ON notification_events(account_id, event_type, recipient, created_at DESC);
         """
     )
+    login_columns = {row[1] for row in conn.execute("PRAGMA table_info(login_sessions)").fetchall()}
+    if "device_id" not in login_columns:
+        conn.execute("ALTER TABLE login_sessions ADD COLUMN device_id TEXT NOT NULL DEFAULT ''")
+    if "credentials_enc_json" not in login_columns:
+        conn.execute("ALTER TABLE login_sessions ADD COLUMN credentials_enc_json TEXT NOT NULL DEFAULT ''")
+
     account_columns = {row[1] for row in conn.execute("PRAGMA table_info(accounts)").fetchall()}
     if "cloud_token_keys" not in account_columns:
         conn.execute("ALTER TABLE accounts ADD COLUMN cloud_token_keys TEXT NOT NULL DEFAULT ''")
