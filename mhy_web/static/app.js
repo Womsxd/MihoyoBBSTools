@@ -347,6 +347,21 @@ window.resetUserPassword = async function resetUserPassword(id) {
   } catch (error) { toast(error.message, 'error'); }
 };
 
+
+let qrTimer = null;
+async function pollQr(id) {
+  try {
+    const data = await api(`/api/auth/mihoyo/qr/${id}/status`);
+    $('qrStatus').textContent = `状态：${data.status}${data.uid ? '，UID：' + data.uid : ''}`;
+    if (data.status === 'confirmed') {
+      clearInterval(qrTimer); qrTimer = null;
+      toast('扫码已确认；账号自动绑定将在下一切片接入。', 'success');
+    } else if (['expired','error'].includes(data.status)) {
+      clearInterval(qrTimer); qrTimer = null;
+    }
+  } catch (error) { clearInterval(qrTimer); qrTimer = null; toast(error.message, 'error'); }
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   $('loginForm').addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -366,6 +381,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     try { await api('/api/auth/logout', {method: 'POST', body: '{}'}); } catch { /* ignore */ }
     csrfToken = '';
     showLogin();
+  });
+
+  if ($('createQrBtn')) $('createQrBtn').addEventListener('click', async () => {
+    try {
+      const data = await api('/api/auth/mihoyo/qr', {method: 'POST', body: JSON.stringify({flow: $('qrFlow').value})});
+      $('qrImage').src = `/api/auth/mihoyo/qr/${data.session_id}/image`;
+      $('qrPanel').classList.remove('hidden');
+      $('qrStatus').textContent = '状态：created，请使用米游社 App 扫码';
+      clearInterval(qrTimer); qrTimer = setInterval(() => pollQr(data.session_id), 2500);
+    } catch (error) { toast(error.message, 'error'); }
   });
 
   if ($('refreshBtn')) $('refreshBtn').addEventListener('click', loadAccounts);

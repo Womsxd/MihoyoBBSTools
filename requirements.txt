@@ -8,3 +8,5 @@ cryptography>=50.0.2,<51.0.0
 itsdangerous>=2.1.0,<3.0.0
 python-dotenv>=1.0.0,<2.0.0
 email-validator>=2.0.0,<3.0.0
+
+segno>=1.6.1,<2.0.0
