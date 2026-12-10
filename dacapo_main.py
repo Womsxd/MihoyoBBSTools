@@ -34,6 +34,7 @@ setup_logging()
 
 import config
 import main
+import push
 from loghelper import log
 
 
@@ -258,6 +259,15 @@ class DaCapoAdapter:
         
         if not push_group.get("启用推送", False):
             return None
+
+        push_service = push_group.get("推送服务", "pushplus")
+        push_token = push_group.get("推送Token", "")
+        if push_service == "serverchan_max":
+            try:
+                push.get_serverchan_max_uid(push_token)
+            except ValueError as error:
+                log.error("%s", error)
+                return None
             
         try:
             temp_fd, temp_path = tempfile.mkstemp(suffix='.ini', prefix='dacapo_push_')
@@ -265,8 +275,6 @@ class DaCapoAdapter:
             
             push_config = ConfigParser()
             
-            push_service = push_group.get("推送服务", "pushplus")
-            push_token = push_group.get("推送Token", "")
             error_only = push_group.get("仅错误时推送", False)
             topic = push_group.get("推送群组", "")
             block_keys = push_group.get("屏蔽关键词", "")
@@ -274,7 +282,8 @@ class DaCapoAdapter:
             push_config.add_section('setting')
             push_config.set('setting', 'enable', 'true')
             push_config.set('setting', 'push_server', push_service)
-            push_config.set('setting', 'push_token', push_token)
+            if push_service != "serverchan_max":
+                push_config.set('setting', 'push_token', push_token)
             push_config.set('setting', 'push_block_keys', block_keys)
             push_config.set('setting', 'error_push_only', str(error_only).lower())
             if topic:
@@ -317,13 +326,6 @@ class DaCapoAdapter:
                         "api_url": "https://api.day.app",
                         "token": push_token,
                         "icon": "genshin"
-                    }
-                },
-                "pushdeer": {
-                    "section": "pushdeer",
-                    "config": {
-                        "api_url": "https://api2.pushdeer.com",
-                        "token": push_token
                     }
                 },
                 "gotify": {
@@ -374,11 +376,10 @@ class DaCapoAdapter:
                         "topic_ids": topic
                     }
                 },
-                "serverchan3": {
-                    "section": "serverchan3",
+                "serverchan_max": {
+                    "section": "serverchan_max",
                     "config": {
-                        "sendkey": push_token,
-                        "tags": ""
+                        "sendkey": push_token
                     }
                 },
                 "pushme": {
@@ -458,7 +459,6 @@ class DaCapoAdapter:
 
             if temp_push_path:
                 log.info("推送执行结果...")
-                import push
                 push.push(status_code, message)
 
             log.info("=" * 50)

@@ -22,7 +22,32 @@
 
 ## push.ini配置教程
 
-* push_server 可选范围 cqhttp ftqq(sever酱) pushplus telegram dingrobot bark qbot
+可用渠道参见 [推送配置示例](push.ini.example)。
+
+### Server 酱 Max
+
+在 [Server 酱 Max 控制台](https://max.ft07.com/) 获取 `scx-` 开头的 SendKey。脚本从 SendKey 提取 UID，调用 [新版推送接口](https://doc.max.ft07.com/api/send/)。
+
+```ini
+[setting]
+enable=true
+push_server=serverchan_max
+error_push_only=false
+
+[serverchan_max]
+sendkey=
+tags=
+```
+
+将完整 SendKey 填入 `sendkey`。可选的 `tags` 支持用 `|` 分隔多个标签，如 `签到|米游社`。若希望正常签到结果也推送，请保留 `error_push_only=false`。
+
+原先使用 `pushdeer` 或 `serverchan3` 的用户，在 `push_server` 中用一个 `serverchan_max` 替换旧渠道，并在新配置节填写 Max 的 SendKey。其他渠道可用逗号分隔，例如 `ftqq, serverchan_max`。此前通过 PushDeer 兼容接口使用 Max 的用户可以复用已有的 `scx-` SendKey。
+
+Max 推送正文超过 32 KB 时会优先保留签到汇总和失败信息，并注明部分明细已省略。
+
+Docker 部署请通过挂载的 `config` 目录提供 `push.ini`。构建镜像时，`config` 目录只保留配置示例和说明。
+
+使用 DaCapo 时，将「推送服务」选为 `serverchan_max`，并将 Max SendKey 填入「推送Token」。
 
 ### Wecom
 

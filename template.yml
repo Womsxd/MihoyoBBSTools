@@ -63,7 +63,6 @@ Project:
             "dingrobot",
             "feishubot",
             "bark",
-            "pushdeer",
             "gotify",
             "smtp",
             "webhook",
@@ -71,13 +70,13 @@ Project:
             "discord",
             "wintoast",
             "wxpusher",
-            "serverchan3",
+            "serverchan_max",
           ]
         help: "选择推送服务类型"
       推送Token:
         type: input
         value: ""
-        help: "推送服务的Token或密钥"
+        help: "推送服务的 Token 或密钥。Server 酱 Max 请填写 scx- 开头的 SendKey"
       仅错误时推送:
         type: checkbox
         value: false

@@ -9,7 +9,14 @@ import hashlib
 from datetime import datetime, timezone
 from request import get_new_session, get_new_session_use_proxy
 from loghelper import log
-from configparser import ConfigParser, NoOptionError
+from configparser import ConfigParser, Error as ConfigError, NoOptionError
+
+PUSH_CHANNELS = {
+    "bark", "cqhttp", "dingrobot", "discord", "feishubot", "ftqq", "gotify",
+    "ifttt", "pushme", "pushplus", "qbot", "qmsg", "serverchan_max", "smtp",
+    "telegram", "webhook", "wecom", "wecomrobot", "wintoast", "wxpusher",
+}
+SERVERCHAN_MAX_DESP_LIMIT = 32 * 1024
 
 title = {
     -99: "「米游社签到」依赖缺失",
@@ -31,6 +38,40 @@ def get_push_title(status_id) -> str:
     return title.get(status_id, title.get(-2))
 
 
+def get_serverchan_max_uid(sendkey: str) -> str:
+    if isinstance(sendkey, str):
+        match = re.fullmatch(r'scx-([0-9]+)-[A-Za-z0-9]{24}', sendkey)
+        if match:
+            return match.group(1)
+    raise ValueError('请在 Server 酱 Max 推送配置中填写有效的 scx- SendKey')
+
+
+def limit_serverchan_max_message(message: str) -> str:
+    if len(message.encode('utf-8')) <= SERVERCHAN_MAX_DESP_LIMIT:
+        return message
+
+    summary_prefixes = (
+        '脚本执行完毕',
+        '没执行的配置文件：',
+        '执行失败的配置文件：',
+        '触发游戏签到验证码的配置文件：',
+    )
+    problem_markers = ('失败', '验证码', '异常', '出错', '手动签到')
+    summary, problems, details = [], [], []
+    for line in message.splitlines():
+        if line.startswith(summary_prefixes):
+            summary.append(line)
+        elif any(marker in line for marker in problem_markers):
+            problems.append(line)
+        else:
+            details.append(line)
+
+    notice = '\n\n（正文过长，部分签到明细已省略。）'
+    limit = SERVERCHAN_MAX_DESP_LIMIT - len(notice.encode('utf-8'))
+    prioritized = '\n'.join(summary + problems + details).encode('utf-8')
+    return prioritized[:limit].decode('utf-8', errors='ignore').rstrip() + notice
+
+
 class PushHandler:
     def __init__(self, config_file="push.ini"):
         self.http = get_new_session()
@@ -50,7 +91,11 @@ class PushHandler:
     def load_config(self):
         file_path = self.get_config_path()
         if os.path.exists(file_path):
-            self.cfg.read(file_path, encoding='utf-8')
+            try:
+                self.cfg.read(file_path, encoding='utf-8')
+            except (ConfigError, UnicodeError):
+                log.warning("无法解析推送配置，请检查 INI 格式和 UTF-8 编码")
+                return False
             return True
         else:
             if self.config_name != "push.ini":
@@ -297,20 +342,6 @@ class PushHandler:
         ).json()
         log.info(f"推送结果：{rep.get('errmsg')}")
 
-    def pushdeer(self, status_id, push_message):
-        """
-        PushDeer推送
-        """
-        self.http.get(
-            url=f'{self.cfg.get("pushdeer", "api_url")}/message/push',
-            params={
-                "pushkey": self.cfg.get("pushdeer", "token"),
-                "text": get_push_title(status_id),
-                "desp": str(push_message).replace("\r\n", "\r\n\r\n"),
-                "type": "markdown"
-            }
-        )
-
     def dingrobot(self, status_id, push_message):
         """
         钉钉群机器人推送
@@ -509,21 +540,39 @@ class PushHandler:
             log.error(f"WxPusher 推送失败：{response}")
             return 1
 
-    def serverchan3(self, status_id, push_message):
-        sendkey = self.cfg.get('serverchan3', 'sendkey')
-        match = re.match(r'sctp(\d+)t', sendkey)
-        if match:
-            num = match.group(1)
-            url = f'https://{num}.push.ft07.com/send/{sendkey}.send'
-        else:
-            raise ValueError('Invalid sendkey format for sctp')
+    def serverchan_max(self, status_id, push_message):
+        sendkey = self.cfg.get('serverchan_max', 'sendkey', raw=True, fallback='')
+        uid = get_serverchan_max_uid(sendkey)
+
         data = {
             'title': get_push_title(status_id),
-            'desp': push_message,
-            'tags': self.cfg.get('serverchan3', 'tags', fallback='')
+            'desp': limit_serverchan_max_message(push_message)
         }
-        rep = self.http.post(url=url, json=data)
-        log.debug(rep.text)
+        tags = self.cfg.get('serverchan_max', 'tags', raw=True, fallback='')
+        if tags:
+            data['tags'] = tags
+
+        try:
+            response = self.http.post(
+                url=f'https://{uid}.max.ft07.com/v1/send',
+                headers={'Authorization': f'Bearer {sendkey}'},
+                json=data,
+                timeout=15
+            )
+        except Exception as error:
+            raise RuntimeError(f'Server 酱 Max 请求失败（{type(error).__name__}）') from None
+        if response.status_code != 200:
+            raise RuntimeError(f'Server 酱 Max 返回 HTTP {response.status_code}')
+
+        try:
+            result = response.json()
+        except ValueError:
+            raise RuntimeError('Server 酱 Max 返回了无效的 JSON') from None
+        if isinstance(result, dict):
+            message_id = result.get('message_id')
+            if isinstance(message_id, str) and message_id.isdecimal() and result.get('pushid') == message_id:
+                return
+        raise RuntimeError('Server 酱 Max 响应缺少有效的推送回执')
 
     # 其他推送方法，例如 ftqq, pushplus 等, 和 telegram 方法相似
     # 在类内部直接使用 self.cfg 读取配置
@@ -535,14 +584,24 @@ class PushHandler:
             return 0
         if self.cfg.getboolean('setting', 'error_push_only', fallback=False) and status == 0:
             return 0
+        channel_names = self.cfg.get('setting', 'push_server', raw=True, fallback='')
+        channels = dict.fromkeys(name.strip().lower() for name in channel_names.split(","))
+        channels.pop("", None)
+        if not channels:
+            log.warning("请在 push_server 中填写至少一个推送渠道")
+            return 1
+
         log.info("正在执行推送......")
-        func_names = self.cfg.get('setting', 'push_server').lower()
         push_success = True
-        for func_name in func_names.split(","):
-            func = getattr(self, func_name, None)
-            if not func:
-                log.warning(f"推送服务名称错误：{func_name}")
+        for func_name in channels:
+            if func_name not in PUSH_CHANNELS:
+                push_success = False
+                if func_name in ("pushdeer", "serverchan3"):
+                    log.warning(f"{func_name} 已由 serverchan_max 取代，请更新推送渠道及 SendKey")
+                else:
+                    log.warning("push_server 包含不支持的推送渠道，请检查推送配置")
                 continue
+            func = getattr(self, func_name)
             log.debug(f"推送所用的服务为: {func_name}")
             try:
                 if not config.update_config_need:
