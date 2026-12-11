@@ -63,6 +63,7 @@ Project:
             "dingrobot",
             "feishubot",
             "bark",
+            "pushdeer",
             "gotify",
             "smtp",
             "webhook",
@@ -77,6 +78,10 @@ Project:
         type: input
         value: ""
         help: "推送服务的 Token 或密钥。Server 酱 Max 请填写 scx- 开头的 SendKey"
+      PushDeer 自部署地址:
+        type: input
+        value: ""
+        help: "选择 pushdeer 时填写自部署 API 基础地址，无需加 /message/push"
       仅错误时推送:
         type: checkbox
         value: false

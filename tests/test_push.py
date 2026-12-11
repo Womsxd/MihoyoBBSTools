@@ -8,6 +8,7 @@ import push
 
 class PushHandlerTest(unittest.TestCase):
     sendkey = "scx-123456-" + "Ab0Zx9" * 4
+    pushdeer_token = "PDU_test_key"
 
     def setUp(self):
         self.http = Mock()
@@ -30,6 +31,65 @@ push_server={channels}
 sendkey={sendkey}
 tags=签到完成率 100%
 """)
+
+    def load_pushdeer(self, api_url, token=None):
+        if token is None:
+            token = self.pushdeer_token
+        self.handler.cfg.read_string(f"""
+[pushdeer]
+api_url={api_url}
+token={token}
+""")
+
+    def test_self_hosted_pushdeer_and_max_can_send_in_same_run(self):
+        self.load_settings(channels="pushdeer, serverchan_max")
+        self.load_pushdeer("https://deer.example.test/self%20host/")
+        accepted = Mock(status_code=200)
+        accepted.json.return_value = {"code": 0}
+        self.http.post.side_effect = [accepted, self.http.post.return_value]
+
+        self.assertEqual(self.handler.push(0, "签到成功\r\n已领取奖励"), 0)
+
+        deer_request, max_request = self.http.post.call_args_list
+        self.assertEqual(deer_request.kwargs, {
+            "url": "https://deer.example.test/self%20host/message/push",
+            "data": {
+                "pushkey": self.pushdeer_token,
+                "text": push.get_push_title(0),
+                "desp": "签到成功\r\n\r\n已领取奖励",
+                "type": "markdown",
+            },
+            "timeout": 15,
+        })
+        self.assertEqual(max_request.kwargs["url"], "https://123456.max.ft07.com/v1/send")
+
+    def test_pushdeer_requires_an_explicit_api_address_and_key(self):
+        self.load_settings(channels="pushdeer")
+        for address, token in (
+            ("", self.pushdeer_token),
+            ("deer.example.test", self.pushdeer_token),
+            ("https://deer.example.test/?x=y", self.pushdeer_token),
+            ("https://deer.example.test", ""),
+        ):
+            with self.subTest(address=address):
+                self.load_pushdeer(address, token)
+                with self.assertLogs(push.log, "WARNING"):
+                    self.assertEqual(self.handler.push(0, "签到成功"), 1)
+        self.http.post.assert_not_called()
+
+    def test_pushdeer_business_error_does_not_log_receipt_or_stop_max(self):
+        self.load_settings(channels="pushdeer, serverchan_max")
+        self.load_pushdeer("http://deer.example.test:8800")
+        rejected = Mock(status_code=200)
+        rejected.json.return_value = {"code": 8003, "error": self.pushdeer_token}
+        self.http.post.side_effect = [rejected, self.http.post.return_value]
+
+        with self.assertLogs(push.log, "WARNING") as logs:
+            self.assertEqual(self.handler.push(0, "签到完成"), 1)
+        self.assertIn("PushDeer 未接受推送", logs.output[0])
+        self.assertNotIn(self.pushdeer_token, "\n".join(logs.output))
+        self.assertEqual(self.http.post.call_count, 2)
+        self.assertEqual(self.http.post.call_args.kwargs["url"], "https://123456.max.ft07.com/v1/send")
 
     def test_native_request_only_carries_sendkey_in_authorization(self):
         self.load_settings()
@@ -96,7 +156,7 @@ tags=签到完成率 100%
         self.http.post.assert_called_once()
 
     def test_invalid_channels_and_max_failure_do_not_stop_turbo(self):
-        self.load_settings(channels="pushdeer, unknown, serverchan_max, ftqq")
+        self.load_settings(channels="serverchan3, unknown, serverchan_max, ftqq")
         self.http.post.return_value.status_code = 429
         with patch.object(self.handler, "ftqq") as turbo, self.assertLogs(push.log, "WARNING") as logs:
             self.assertEqual(self.handler.push(1, "签到失败"), 1)

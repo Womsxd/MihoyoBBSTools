@@ -41,13 +41,29 @@ tags=
 
 将完整 SendKey 填入 `sendkey`。可选的 `tags` 支持用 `|` 分隔多个标签，如 `签到|米游社`。若希望正常签到结果也推送，请保留 `error_push_only=false`。
 
-原先使用 `pushdeer` 或 `serverchan3` 的用户，在 `push_server` 中用一个 `serverchan_max` 替换旧渠道，并在新配置节填写 Max 的 SendKey。其他渠道可用逗号分隔，例如 `ftqq, serverchan_max`。此前通过 PushDeer 兼容接口使用 Max 的用户可以复用已有的 `scx-` SendKey。
+原先使用 `serverchan3` 的用户，将 `push_server` 中的 `serverchan3` 替换为 `serverchan_max`，并在新配置节填写 Max 的 SendKey。原先使用 PushDeer 官方在线版的用户也可以迁移到 Max。此前通过兼容接口使用 Max 的 `scx-` SendKey 可以直接复用。
 
 Max 推送正文超过 32 KB 时会优先保留签到汇总和失败信息，并注明部分明细已省略。
 
 Docker 部署请通过挂载的 `config` 目录提供 `push.ini`。构建镜像时，`config` 目录只保留配置示例和说明。
 
 使用 DaCapo 时，将「推送服务」选为 `serverchan_max`，并将 Max SendKey 填入「推送Token」。
+
+### PushDeer 自部署版
+
+启用 `pushdeer` 渠道后，在 `[pushdeer]` 中填写自部署服务的 API 基础地址和 PushKey。脚本会在地址末尾拼接 `/message/push`。 [PushDeer 自部署文档](https://github.com/easychen/pushdeer#使用自架服务器端和自架版客户端)
+
+```ini
+[setting]
+enable=true
+push_server=pushdeer
+
+[pushdeer]
+api_url=
+token=
+```
+
+使用 DaCapo 时，将「推送服务」选为 `pushdeer`，填写「PushDeer 自部署地址」和「推送Token」。原先就填写了自部署地址的 INI 用户可继续使用原有配置。多个渠道可用逗号分隔，例如 `pushdeer, serverchan_max`。
 
 ### Wecom
 

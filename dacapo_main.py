@@ -273,7 +273,7 @@ class DaCapoAdapter:
             temp_fd, temp_path = tempfile.mkstemp(suffix='.ini', prefix='dacapo_push_')
             os.close(temp_fd)
             
-            push_config = ConfigParser()
+            push_config = ConfigParser(interpolation=None) if push_service == "pushdeer" else ConfigParser()
             
             error_only = push_group.get("仅错误时推送", False)
             topic = push_group.get("推送群组", "")
@@ -282,7 +282,7 @@ class DaCapoAdapter:
             push_config.add_section('setting')
             push_config.set('setting', 'enable', 'true')
             push_config.set('setting', 'push_server', push_service)
-            if push_service != "serverchan_max":
+            if push_service not in ("serverchan_max", "pushdeer"):
                 push_config.set('setting', 'push_token', push_token)
             push_config.set('setting', 'push_block_keys', block_keys)
             push_config.set('setting', 'error_push_only', str(error_only).lower())
@@ -326,6 +326,13 @@ class DaCapoAdapter:
                         "api_url": "https://api.day.app",
                         "token": push_token,
                         "icon": "genshin"
+                    }
+                },
+                "pushdeer": {
+                    "section": "pushdeer",
+                    "config": {
+                        "api_url": push_group.get("PushDeer 自部署地址", ""),
+                        "token": push_token
                     }
                 },
                 "gotify": {

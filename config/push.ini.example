@@ -1,7 +1,7 @@
 [setting]
 enable=true
 # 共有 cqhttp ftqq(Server 酱 Turbo) pushplus pushme telegram wecom dingrobot feishubot
-# bark gotify smtp(邮件推送) webhook qmsg(qq消息推送) WinToast(Win11通知)
+# bark pushdeer(PushDeer 自部署版) gotify smtp(邮件推送) webhook qmsg(qq消息推送) WinToast(Win11通知)
 # serverchan_max(Server 酱 Max) qbot(QQ机器人单聊推送)
 push_server=pushplus
 # Server 酱 Turbo、PushPlus、DingTalk 的推送 token
@@ -52,6 +52,11 @@ touser=@all
 url=https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=
 #注册用的手机号,用来@自己通过mipush/其它push推送
 mobile=
+
+[pushdeer]
+# 填写自部署服务的 API 基础地址，脚本会拼接 /message/push
+api_url=
+token=
 
 [dingrobot]
 webhook=https://oapi.dingtalk.com/robot/send?access_token=XXX

@@ -4,7 +4,7 @@ import hmac
 import time
 import base64
 import config
-import urllib
+import urllib.parse
 import hashlib
 from datetime import datetime, timezone
 from request import get_new_session, get_new_session_use_proxy
@@ -13,7 +13,7 @@ from configparser import ConfigParser, Error as ConfigError, NoOptionError
 
 PUSH_CHANNELS = {
     "bark", "cqhttp", "dingrobot", "discord", "feishubot", "ftqq", "gotify",
-    "ifttt", "pushme", "pushplus", "qbot", "qmsg", "serverchan_max", "smtp",
+    "ifttt", "pushdeer", "pushme", "pushplus", "qbot", "qmsg", "serverchan_max", "smtp",
     "telegram", "webhook", "wecom", "wecomrobot", "wintoast", "wxpusher",
 }
 SERVERCHAN_MAX_DESP_LIMIT = 32 * 1024
@@ -342,6 +342,44 @@ class PushHandler:
         ).json()
         log.info(f"推送结果：{rep.get('errmsg')}")
 
+    def pushdeer(self, status_id, push_message):
+        api_url = self.cfg.get('pushdeer', 'api_url', raw=True, fallback='')
+        if not api_url:
+            raise ValueError('请在 [pushdeer] 的 api_url 填写 PushDeer 自部署地址')
+        try:
+            endpoint = urllib.parse.urlsplit(api_url)
+        except ValueError:
+            raise ValueError('PushDeer 自部署地址格式无效') from None
+        if endpoint.scheme not in ('http', 'https') or not endpoint.hostname or '?' in api_url or '#' in api_url:
+            raise ValueError('PushDeer 自部署地址应为不带查询参数和片段的 HTTP(S) API 地址')
+
+        token = self.cfg.get('pushdeer', 'token', raw=True, fallback='')
+        if not token:
+            raise ValueError('请在 [pushdeer] 的 token 填写 PushDeer PushKey')
+
+        try:
+            response = self.http.post(
+                url=f'{api_url.rstrip("/")}/message/push',
+                data={
+                    'pushkey': token,
+                    'text': get_push_title(status_id),
+                    'desp': str(push_message).replace('\r\n', '\r\n\r\n'),
+                    'type': 'markdown',
+                },
+                timeout=15,
+            )
+        except Exception as error:
+            raise RuntimeError(f'PushDeer 请求失败（{type(error).__name__}）') from None
+        if response.status_code != 200:
+            raise RuntimeError(f'PushDeer 返回 HTTP {response.status_code}')
+
+        try:
+            result = response.json()
+        except ValueError:
+            raise RuntimeError('PushDeer 返回了无效的 JSON') from None
+        if not isinstance(result, dict) or result.get('code') != 0:
+            raise RuntimeError('PushDeer 未接受推送，请检查服务日志和 PushKey')
+
     def dingrobot(self, status_id, push_message):
         """
         钉钉群机器人推送
@@ -596,7 +634,7 @@ class PushHandler:
         for func_name in channels:
             if func_name not in PUSH_CHANNELS:
                 push_success = False
-                if func_name in ("pushdeer", "serverchan3"):
+                if func_name == "serverchan3":
                     log.warning(f"{func_name} 已由 serverchan_max 取代，请更新推送渠道及 SendKey")
                 else:
                     log.warning("push_server 包含不支持的推送渠道，请检查推送配置")
