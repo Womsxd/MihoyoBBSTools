@@ -22,7 +22,17 @@
 
 ## push.ini配置教程
 
-可用渠道参见 [推送配置示例](push.ini.example)。
+首次配置时，将 [push.ini.example](push.ini.example) 复制为 `config/push.ini`。已有配置时，直接编辑现有文件。在 `[setting]` 中设置 `enable=true`，用 `push_server` 选择渠道。多个渠道用逗号分隔，例如 `pushdeer, serverchan_max`。设为 `error_push_only=false` 时，正常签到结果也会推送。
+
+Docker 部署请通过挂载的 `config` 目录提供 `push.ini`。构建镜像时，`config` 目录只保留配置示例和说明。
+
+### 旧渠道迁移
+
+| 原渠道 | 更新方式 |
+| --- | --- |
+| Server 酱³（`serverchan3`） | 将 `push_server` 中的 `serverchan3` 改为 `serverchan_max`，在 `[serverchan_max]` 填写 Max 的 SendKey。 |
+| PushDeer 官方在线版 | 将对应的 `pushdeer` 改为 `serverchan_max`，填写 Max 的 SendKey。已通过兼容接口使用 Max 的用户可以复用手上的 `scx-` SendKey。 |
+| PushDeer 自部署版 | 继续使用 `pushdeer`，保留 `[pushdeer]` 中的自部署 `api_url` 和 `token`。 |
 
 ### Server 酱 Max
 
@@ -39,19 +49,15 @@ sendkey=
 tags=
 ```
 
-将完整 SendKey 填入 `sendkey`。可选的 `tags` 支持用 `|` 分隔多个标签，如 `签到|米游社`。若希望正常签到结果也推送，请保留 `error_push_only=false`。
-
-原先使用 `serverchan3` 的用户，将 `push_server` 中的 `serverchan3` 替换为 `serverchan_max`，并在新配置节填写 Max 的 SendKey。原先使用 PushDeer 官方在线版的用户也可以迁移到 Max。此前通过兼容接口使用 Max 的 `scx-` SendKey 可以直接复用。
+将完整 SendKey 填入 `sendkey`。可选的 `tags` 支持用 `|` 分隔多个标签，如 `签到|米游社`。
 
 Max 推送正文超过 32 KB 时会优先保留签到汇总和失败信息，并注明部分明细已省略。
-
-Docker 部署请通过挂载的 `config` 目录提供 `push.ini`。构建镜像时，`config` 目录只保留配置示例和说明。
 
 使用 DaCapo 时，将「推送服务」选为 `serverchan_max`，并将 Max SendKey 填入「推送Token」。
 
 ### PushDeer 自部署版
 
-启用 `pushdeer` 渠道后，在 `[pushdeer]` 中填写自部署服务的 API 基础地址和 PushKey。脚本会在地址末尾拼接 `/message/push`。 [PushDeer 自部署文档](https://github.com/easychen/pushdeer#使用自架服务器端和自架版客户端)
+配置模板中的 `api_url` 默认留空。请填写实际的 HTTP 或 HTTPS API 基础地址，脚本会在末尾拼接 `/message/push`。将该实例生成的 PushKey 填入 `token`。 [PushDeer 自部署文档](https://github.com/easychen/pushdeer#使用自架服务器端和自架版客户端)
 
 ```ini
 [setting]
@@ -59,11 +65,11 @@ enable=true
 push_server=pushdeer
 
 [pushdeer]
-api_url=
+api_url=https://pushdeer.example.com
 token=
 ```
 
-使用 DaCapo 时，将「推送服务」选为 `pushdeer`，填写「PushDeer 自部署地址」和「推送Token」。原先就填写了自部署地址的 INI 用户可继续使用原有配置。多个渠道可用逗号分隔，例如 `pushdeer, serverchan_max`。
+将示例域名换成自己的服务地址。使用 DaCapo 时，将「推送服务」选为 `pushdeer`，填写「PushDeer 自部署地址」和「推送Token」。
 
 ### Wecom
 
