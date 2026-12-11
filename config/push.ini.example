@@ -1,10 +1,10 @@
 [setting]
 enable=true
-# 共有 cqhttp ftqq(sever酱) pushplus pushme telegram wecom dingrobot feishubot
-# bark pushdeer gotify smtp(邮件推送) webhook qmsg(qq消息推送) WinToast(Win11通知)
-# serverchan3 qbot(QQ机器人单聊推送)
+# 共有 cqhttp ftqq(Server 酱 Turbo) pushplus pushme telegram wecom dingrobot feishubot
+# bark pushdeer(PushDeer 自部署版) gotify smtp(邮件推送) webhook qmsg(qq消息推送) WinToast(Win11通知)
+# serverchan_max(Server 酱 Max) qbot(QQ机器人单聊推送)
 push_server=pushplus
-# server酱 pushplus dingrobot 的推送token
+# Server 酱 Turbo、PushPlus、DingTalk 的推送 token
 push_token=XXXXXX
 # 推送消息中需要屏蔽的关键词,多个关键词使用,分隔
 push_block_keys=
@@ -54,7 +54,8 @@ url=https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=
 mobile=
 
 [pushdeer]
-api_url=https://api2.pushdeer.com
+# 填写自部署服务的 API 基础地址，脚本会拼接 /message/push
+api_url=
 token=
 
 [dingrobot]
@@ -121,7 +122,8 @@ uids =
 topic_ids = 
 # UID 与 Topic_Id 选填，多个 UID 使用逗号分隔
 
-[serverchan3]
+[serverchan_max]
+# 填写 scx- 开头的 Server 酱 Max SendKey
 sendkey =
-# "tag1 | tag2"
+# 可选。多个标签用 | 分隔，填写时不加引号
 tags =
