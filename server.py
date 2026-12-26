@@ -157,7 +157,7 @@ class CommandHandler:
             elif command == "single":
                 self._handle_single_command()
                 return None
-            elif command == "multi":
+            elif command in ("multi", "mulit"):
                 self._handle_multi_command()
                 return None
             elif command == "time":
