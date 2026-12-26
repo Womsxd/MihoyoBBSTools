@@ -183,7 +183,7 @@ kubectl logs $(kubectl get pod -l app=mihoyo -o jsonpath="{.items[0].metadata.na
 ### 命令窗口如下
 
 > stop: 关闭程序  
-> mulit: 测试多用户签到  
+> multi: 测试多用户签到\
 > single: 测试单用户签到  
 > reload: 重载配置文件  
 > mod x: mod 1 为单用户模式 mod 2 为多用户模式  
@@ -210,7 +210,7 @@ kubectl logs $(kubectl get pod -l app=mihoyo -o jsonpath="{.items[0].metadata.na
 
 6. 提交方法选`本地上传文件夹`，并在下方的函数代码处上传整个项目文件夹。
 
-7. 执行方法填写 `index.main_handler`,多用户请填写`index.main_handler_mulit`.
+7. 执行方法填写 `index.main_handler`，多用户请填写 `index.main_handler_multi`。
 
 8. 展开高级配置，将执行超时时间修改为 `300 秒`，其他保持默认。
 
@@ -228,7 +228,7 @@ kubectl logs $(kubectl get pod -l app=mihoyo -o jsonpath="{.items[0].metadata.na
      2. 从零开始创建
         1. `请求处理程序类型：处理事件请求`
         2. 推荐设置运行环境为`Python3.10`
-        3. `请求处理程序：index.main_handler`，多用户请填写`index.main_handler_mulit`
+        3. `请求处理程序：index.main_handler`，多用户请填写 `index.main_handler_multi`
         4. 配置触发器：触发器类型 定时触发器 异步调用。建议触发方式设为`指定时间`
         5. 点击创建
      3. 进入函数详情
@@ -238,6 +238,8 @@ kubectl logs $(kubectl get pod -l app=mihoyo -o jsonpath="{.items[0].metadata.na
      1. 打开 `函数详情`
      2. 点击`测试函数`
   7. 完成
+
+已部署的多用户云函数仍可使用旧入口 `index.main_handler_mulit`，无需修改配置。
 
 ## 使用青龙面板运行（V2.12+）
 

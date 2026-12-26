@@ -18,9 +18,13 @@ def main_handler(event: dict, context: dict):
     return 0
 
 
-def main_handler_mulit(event: dict, context: dict):
+def main_handler_multi(event: dict, context: dict):
     config.serverless = True
     # 多用户需要传递True表示自动执行，不需要手动进行确认
     main_multi.main_multi(True)
     print("云函数多用户测试支持！")
     return 0
+
+
+# 保留旧版 README 中的入口名，已部署的云函数无需改配置
+main_handler_mulit = main_handler_multi
