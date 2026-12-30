@@ -140,7 +140,7 @@ def main_multi(autorun: bool) -> tuple:
     if results["error"]:
         log.push(f'执行失败的配置文件：{results["error"]}')
     if results["captcha"]:
-        log.push(f'触发游戏签到验证码的配置文件：{results["captcha"]}')
+        log.push(f'触发验证码的配置文件：{results["captcha"]}')
     push_message = drain_push_message()
     # 更清晰的状态码逻辑
     status = 0  # 默认成功

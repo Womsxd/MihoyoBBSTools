@@ -1,4 +1,5 @@
 import json
+import logging
 import random
 import time
 from copy import deepcopy
@@ -8,7 +9,7 @@ import config
 import login
 import setting
 import tools
-from error import StokenError
+from error import CaptchaError, StokenError
 from loghelper import log
 from request import http
 
@@ -67,11 +68,12 @@ class Mihoyobbs:
             "share": False
         }
         self.get_tasks_list()
-        # 如果这三个任务都做了就没必要获取帖子了
-        if self.task_do["read"] and self.task_do["like"] and self.task_do["share"]:
-            pass
-        else:
-            self.postsList = self.get_list()
+
+    def needs_posts(self) -> bool:
+        return any(
+            self.bbs_config[key] and not self.task_do[key] and self.task_do.get(f"{key}_num", 1) > 0
+            for key in ("read", "like", "share")
+        )
 
     def refresh_list(self) -> None:
         self.postsList = self.get_list()
@@ -172,9 +174,8 @@ class Mihoyobbs:
             log.info("讨论区任务已经完成过了~")
             return
         log.info("正在签到......")
-        header = self.headers.copy()
         for forum in self.bbs_list:
-            challenge = None
+            header = self.headers.copy()
             for retry_count in range(2):
                 post_data = json.dumps({"gids": forum["id"]})
                 post_data.replace(' ', '')
@@ -183,10 +184,10 @@ class Mihoyobbs:
                 log.debug(req.text)
                 data = req.json()
                 if data["retcode"] == 1034:
-                    log.warning("社区签到触发验证码")
-                    challenge = self.get_pass_challenge()
-                    if challenge is not None:
-                        header["x-rpc-challenge"] = challenge
+                    challenge = self.get_pass_challenge() if retry_count == 0 else None
+                    if not challenge:
+                        raise CaptchaError("社区签到")
+                    header["x-rpc-challenge"] = challenge
                 elif "err" not in data["message"] and data["retcode"] == 0:
                     log.info(f'{forum["name"]}{data["message"]}')
                     wait()
@@ -197,8 +198,6 @@ class Mihoyobbs:
                     raise StokenError('Stoken expires')
                 else:
                     log.error(f'未知错误：{req.text}')
-            if challenge is not None:
-                header.pop("x-rpc-challenge")
 
     # 看帖子
     def read_posts(self, post_info):
@@ -213,11 +212,9 @@ class Mihoyobbs:
         header = deepcopy(self.headers)
         if captcha_try:
             challenge = self.get_pass_challenge()
-            if challenge is not None:
-                header["x-rpc-challenge"] = challenge
-            else:
-                # 验证码没通过
-                wait()
+            if not challenge:
+                raise CaptchaError("点赞")
+            header["x-rpc-challenge"] = challenge
         req = http.post(url=setting.bbs_like_url, headers=header,
                         json={"post_id": post_info[0], "is_cancel": False})
         log.debug(req.text)
@@ -229,8 +226,9 @@ class Mihoyobbs:
                 wait()
                 self.cancel_like_post(post_info)
             return True
-        elif data["retcode"] == 1034 and not captcha_try:
-            log.warning("点赞触发验证码")
+        elif data["retcode"] == 1034:
+            if captcha_try:
+                raise CaptchaError("点赞")
             return self.like_posts(post_info, True)
         else:
             log.error(f"点赞失败：{req.text}")
@@ -286,16 +284,23 @@ class Mihoyobbs:
             log.push(f"一共获得 {self.today_have_get_coins} 个米游币")
             log.push(f"目前有 {self.have_coins} 个米游币")
             return
-        i = 0
-        while self.today_get_coins != 0 and i < 2:
-            if i > 0:
+        for attempt in range(2):
+            if self.today_get_coins == 0:
+                break
+            if attempt:
                 wait()
-                self.refresh_list()
-            if self.bbs_config["checkin"]:
-                self.signing()
-            self.post_task()
+            try:
+                # 积分可能延迟到账，第二轮仅复查积分和处理剩余帖子任务。
+                if attempt == 0 and self.bbs_config["checkin"]:
+                    self.signing()
+                if self.needs_posts():
+                    self.refresh_list()
+                    self.post_task()
+            except CaptchaError as exc:
+                log.push(f"{exc.info}触发验证码，请在米游社完成验证", level=logging.WARNING)
+                self.get_tasks_list()
+                break
             self.get_tasks_list()
-            i += 1
         log.push(f"今天已经获得 {self.today_have_get_coins} 个米游币")
         log.push(f"还能获得 {self.today_get_coins} 个米游币")
         log.push(f"目前有 {self.have_coins} 个米游币")
