@@ -16,7 +16,7 @@ import hoyo_checkin
 import web_activity
 import os_cloudgames
 from loghelper import log, clear_push_message, drain_push_message
-from error import CookieError, StokenError
+from error import CaptchaError, CookieError, StokenError
 
 
 class StatusCode(Enum):
@@ -63,20 +63,28 @@ def handle_login() -> None:
             log.warning(f"凭据补齐失败：{e}")
 
 
-def run_mihoyobbs() -> bool:
-    """执行米游社签到任务，返回是否 Stoken 异常"""
-    raise_stoken = False
-
-    if config.config["mihoyobbs"]["enable"]:
-        if config.config["account"]["stoken"] == "StokenError":
-            log.push("米游社：账号 Stoken 异常", level=logging.ERROR)
-            raise_stoken = True
-        else:
-            try:
-                mihoyobbs.Mihoyobbs().run_task()
-            except StokenError:
-                raise_stoken = True
-    return raise_stoken
+def run_mihoyobbs() -> StatusCode:
+    """社区请求失败时继续游戏任务，保留原有的凭证异常处理。"""
+    if not config.config["mihoyobbs"]["enable"]:
+        return StatusCode.SUCCESS
+    if config.config["account"]["stoken"] == "StokenError":
+        log.push("米游社：账号 Stoken 异常", level=logging.ERROR)
+        return StatusCode.FAILURE
+    try:
+        mihoyobbs.Mihoyobbs().run_task()
+    except StokenError:
+        return StatusCode.FAILURE
+    except CaptchaError as exc:
+        log.push(f"{exc.info}触发验证码，请在米游社完成验证", level=logging.WARNING)
+        return StatusCode.CAPTCHA_TRIGGERED
+    except mihoyobbs.CommunityError as exc:
+        log.push(f"米游社：{exc}", level=logging.WARNING)
+        return StatusCode.PARTIAL_FAILURE
+    except Exception as exc:
+        # 只记录类型，网络异常原文可能包含请求地址和参数。
+        log.push(f"米游社任务异常，结果未确认（{type(exc).__name__}）", level=logging.ERROR)
+        return StatusCode.PARTIAL_FAILURE
+    return StatusCode.SUCCESS
 
 
 def run_cn_tasks() -> None:
@@ -121,17 +129,17 @@ def main() -> Tuple[int, str]:
         raise CookieError('Cookie expires')
 
     # 执行各模块任务
-    raise_stoken = run_mihoyobbs()
+    community_status = run_mihoyobbs()
     run_cn_tasks()
     run_os_tasks()
     run_web_activity()
 
-    if raise_stoken:
+    if community_status == StatusCode.FAILURE:
         raise StokenError("Stoken 异常")
 
     result_msg = drain_push_message()
     status_code = StatusCode.CAPTCHA_TRIGGERED.value if "触发验证码" in result_msg \
-        else StatusCode.SUCCESS.value
+        else community_status.value
 
     return status_code, result_msg
 

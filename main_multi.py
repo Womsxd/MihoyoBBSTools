@@ -100,7 +100,7 @@ def main_multi(autorun: bool) -> tuple:
             input("请输入回车继续，需要重新搜索配置文件请 Ctrl+C 退出脚本")
         except KeyboardInterrupt:
             exit(0)
-    results = {"ok": [], "close": [], "error": [], "captcha": []}
+    results = {"ok": [], "close": [], "error": [], "partial": [], "captcha": []}
     details = []
     for i in config_list:
         log.info(f"正在执行 {i}")
@@ -120,9 +120,10 @@ def main_multi(autorun: bool) -> tuple:
             # 增强对返回值的处理，确保所有可能的情况都被考虑到
             if run_code == 0:
                 results["ok"].append(i)
-            elif run_code == 1 or run_code == 2:
-                # 处理明确的失败状态
+            elif run_code == 1:
                 results["error"].append(i)
+            elif run_code == 2:
+                results["partial"].append(i)
             elif run_code == 3:
                 results["captcha"].append(i)
             else:
@@ -134,19 +135,22 @@ def main_multi(autorun: bool) -> tuple:
     for detail in details:
         collect_push_message(detail)
     log.push(f'脚本执行完毕，共执行{len(config_list)}个配置文件，成功{len(results["ok"])}个，'
-             f'没执行{len(results["close"])}个，失败{len(results["error"])}个')
+             f'没执行{len(results["close"])}个，失败{len(results["error"])}个，'
+             f'部分失败{len(results["partial"])}个，需验证{len(results["captcha"])}个')
     if results["close"]:
         log.push(f'没执行的配置文件：{results["close"]}')
     if results["error"]:
         log.push(f'执行失败的配置文件：{results["error"]}')
+    if results["partial"]:
+        log.push(f'部分失败的配置文件：{results["partial"]}')
     if results["captcha"]:
-        log.push(f'触发游戏签到验证码的配置文件：{results["captcha"]}')
+        log.push(f'触发验证码的配置文件：{results["captcha"]}')
     push_message = drain_push_message()
     # 更清晰的状态码逻辑
     status = 0  # 默认成功
     if len(results["error"]) == len(config_list):
         status = 1  # 全部失败
-    elif len(results["error"]) != 0:
+    elif results["error"] or results["partial"]:
         status = 2  # 部分失败
     elif len(results["captcha"]) != 0:
         status = 3  # 有验证码触发
